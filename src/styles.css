@@ -256,7 +256,7 @@ table.cmp th:first-child, table.cmp td:first-child { text-align: left; color: va
 .paltoggle svg { display: none; width: 18px; height: 18px; transition: transform .15s; }
 @media (max-width: 900px) {
   .paltoggle { cursor: pointer; }
-  .paltoggle:focus-visible { outline: 2px solid var(--accent, #1f6f4a); outline-offset: 2px; border-radius: 4px; }
+  .paltoggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
   .paltoggle svg { display: block; }
   .palette.folded .paltoggle svg { transform: rotate(-90deg); }
   .palette.folded > :not(.panel-head), .palette.folded .panel-head p { display: none; }
@@ -270,9 +270,13 @@ table.cmp th:first-child, table.cmp td:first-child { text-align: left; color: va
 .cyclechart { margin: 10px 0 6px; }
 .cyclechart svg { width: 100%; height: auto; display: block; }
 .cyclechart .cgrid { stroke: var(--line); stroke-width: .5; }
-.cyclechart .cmon { font-size: 7px; fill: var(--muted); }
+.cyclechart .cmon { font-size: 7px; fill: var(--mute); }
 .cyclechart .clab { font-size: 8px; fill: var(--ink); font-weight: 600; }
 .cyclechart rect.cgrow, .clegend i.cgrow { fill: #2e9e63; background: #2e9e63; }
 .cyclechart rect.cclean, .clegend i.cclean { fill: #b9c0c6; background: #b9c0c6; }
-.clegend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.clegend { display: flex; gap: 14px; font-size: 12px; color: var(--mute); margin-top: 6px; }
 .clegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+.addbtn { background: var(--brand); color: #fff; border-color: transparent; }
+.addbtn:hover { filter: brightness(1.08); }
+@media (max-width: 900px) { .addbtn span { display: none; } .addbtn { padding: 6px 8px; } }

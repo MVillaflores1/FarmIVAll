@@ -500,6 +500,21 @@ function setMode(edit) {
 }
 $('tEdit').addEventListener('click', () => setMode(true));
 $('modeView').addEventListener('click', () => setMode(false));
+// Add: jump straight to the catalog from either mode.
+function openCatalog() {
+  setMode(true);
+  if (typeof foldPalette === 'function') foldPalette(false);
+  const q = $('palSearch');
+  q.value = ''; renderPalette('');
+  q.focus();
+  $('palette').scrollIntoView?.({ block: 'nearest' });
+}
+$('addBtn').addEventListener('click', openCatalog);
+addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'a' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;
+  e.preventDefault(); openCatalog();
+});
 
 const tabBtns = [...document.querySelectorAll('.tabs button')];
 function showTab(name) {
@@ -879,11 +894,11 @@ $('currency').addEventListener('change', (e) => { settings.currency = e.target.v
 function showHelp() {
   openModal('FarmIVAll: quick start', `<div class="help" style="background:var(--panel);padding:18px 22px;border-radius:10px;max-width:760px;margin:0 auto;color:var(--ink)">
     <h3>Getting around</h3><ol><li>Drag to orbit, scroll or pinch to zoom, and use the view buttons (Farm, Plan view, House, Aisle, Cutaway).</li><li>Click anything to see what it is. Numbered markers list the main items.</li></ol>
-    <h3>Changing the farm</h3><ol><li>Switch to <b>Edit</b>. Add items from the catalog on the left; roads, pipes, fences and paddocks are drawn point by point.</li><li>Click to select, drag empty ground to box-select, drag to move. Use the toolbar to rotate, duplicate, group, lock or delete.</li><li>Set name, status, phase, cost, size, colors, schedule and progress in <b>Details</b>.</li><li>Press <b>Save</b> to keep the farm on claude.ai.</li></ol>
+    <h3>Changing the farm</h3><ol><li>Press <b>Add</b> (or <kbd>A</kbd>) and pick from the catalog: buildings, tanks, solar, roads, fences and more; roads, pipes, fences and paddocks are drawn point by point.</li><li>Click to select, drag empty ground to box-select, drag to move. Use the toolbar to rotate, duplicate, group, lock or delete.</li><li>Set name, status, phase, cost, size, colors, schedule and progress in <b>Details</b>.</li><li>Press <b>Save</b> to keep the farm on claude.ai.</li></ol>
     <h3>Planning</h3><ol><li><b>Zones</b>: draw and name areas. <b>Plan</b>: plans, colors, timeline, checks, budget, schedule, materials, rules and exports.</li><li><b>Livestock</b>: flock, head counts, water, solar and manure sizing. <b>Layers</b>: terrain, sun, wind, boundary, categories, snapping and units.</li></ol>
     <h3>Keyboard</h3><table>
       <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Undo / redo</td></tr>
-      <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Duplicate</td><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select all</td></tr>
+      <tr><td><kbd>A</kbd></td><td>Add something</td><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Duplicate</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select all</td></tr>
       <tr><td><kbd>R</kbd> / <kbd>Shift</kbd>+<kbd>R</kbd></td><td>Rotate 15°</td><td><kbd>Delete</kbd></td><td>Delete selection</td></tr>
       <tr><td><kbd>Shift</kbd>+click</td><td>Add to selection</td><td><kbd>Alt</kbd> while dragging</td><td>Skip snapping</td></tr>
       <tr><td><kbd>Enter</kbd> / double-click</td><td>Finish drawing</td><td><kbd>Esc</kbd></td><td>Cancel / deselect</td></tr></table>
