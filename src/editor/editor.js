@@ -221,7 +221,7 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
     ui.selType.textContent = T.label;
     ui.name.value = world.nameOf(s);
     const dims = s.dims || {};
-    const labels = { w: 'Length (m)', d: 'Width (m)', h: 'Wall height (m)', length: 'Length (m)', width: 'Width (m)', size: 'Size (m)' };
+    const labels = { elev: 'Elevation (m)', w: 'Length (m)', d: 'Width (m)', h: 'Wall height (m)', length: 'Length (m)', width: 'Width (m)', size: 'Size (m)' };
     ui.dims.innerHTML = Object.keys(T.dims || {}).filter((k) => typeof dims[k] === 'number').map((k) =>
       `<label>${labels[k] || k}<input type="number" inputmode="decimal" step="0.5" min="0.5" max="500" data-k="${k}" value="${dims[k]}"></label>`).join('');
     ui.posE.value = s.x.toFixed(1);
@@ -521,7 +521,8 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
   ui.dims.addEventListener('change', (e) => {
     const k = e.target.dataset.k, s = one();
     if (!s || !k || s.locked) { panel(); return; }
-    const v = Math.min(500, Math.max(0.5, parseFloat(e.target.value)));
+    const raw = parseFloat(e.target.value);
+    const v = k === 'elev' ? Math.min(3000, Math.max(-100, raw)) : Math.min(500, Math.max(0.5, raw));
     if (!Number.isFinite(v)) { e.target.value = s.dims[k]; return; }
     checkpoint();
     s.dims = { ...s.dims, [k]: v };

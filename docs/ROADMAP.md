@@ -36,10 +36,10 @@ Status key: `[x]` done · `[ ]` to do. Ordered by priority within each stage.
 
 ## Stage 3: Site conditions (put things in the right place)
 
-- [ ] **Terrain**: elevation and slope from survey or contour data; drainage paths and low spots
-- [ ] **Sun and shade**: sun position by date and time with live shadows
-- [ ] **Wind**: prevailing seasonal winds (amihan and habagat) shown as arrows, so smell and dust zones go downwind
-- [ ] **Exact positions**: import a Google Earth KML or GPS points for the true boundary and building corners
+- [x] **Terrain**: elevation and slope from survey or contour data; drainage paths and low spots
+- [x] **Sun and shade**: sun position by date and time with live shadows
+- [x] **Wind**: prevailing seasonal winds (amihan and habagat) shown as arrows, so smell and dust zones go downwind
+- [x] **Exact positions**: import a Google Earth KML or GPS points for the true boundary and building corners
 
 ## Stage 4: Livestock and utilities detail
 

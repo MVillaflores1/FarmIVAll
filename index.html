@@ -238,6 +238,41 @@
         <button class="switch" id="tZones" aria-pressed="true"><span>Zones and their labels</span></button>
         <button class="switch" id="tSpin" aria-pressed="false"><span>Auto-rotate</span></button>
       </div>
+      <h3 class="sub">Terrain</h3>
+      <p class="muted small0" id="terrNote">Add three or more spot heights (catalog › Survey), or import a heights file, to see slopes, contours and drainage.</p>
+      <div class="switches">
+        <button class="switch" id="tTerrain" aria-pressed="false"><span>Terrain relief</span></button>
+        <button class="switch" id="tContours" aria-pressed="true"><span>Contour lines</span></button>
+        <button class="switch" id="tArrows" aria-pressed="true"><span>Drainage arrows (downhill)</span></button>
+      </div>
+      <div class="grid2">
+        <label class="fld">Height exaggeration<select id="terrEx"><option value="1">1× (true)</option><option value="2">2×</option><option value="3" selected>3×</option><option value="5">5×</option><option value="10">10×</option></select></label>
+        <label class="fld">Contour interval<select id="terrInt"><option value="0.25">0.25 m</option><option value="0.5" selected>0.5 m</option><option value="1">1 m</option><option value="2">2 m</option><option value="5">5 m</option></select></label>
+      </div>
+      <div class="btnrow" style="margin-top:8px"><button class="btn" id="importHeights"><i data-lucide="file-up"></i>Import heights (CSV)</button></div>
+      <input type="file" id="heightsFile" accept=".csv,.txt,text/csv" hidden>
+
+      <h3 class="sub">Sun</h3>
+      <div class="switches"><button class="switch" id="tSun" aria-pressed="false"><span>Real sun position and shadows</span></button></div>
+      <div class="grid2">
+        <label class="fld">Date<input type="date" id="sunDate"></label>
+        <label class="fld">Latitude (°N)<input type="number" id="sunLat" step="0.1" inputmode="decimal"></label>
+      </div>
+      <div class="row"><h3 class="sub">Time of day</h3><span class="val" id="sunV">12:00</span></div>
+      <input type="range" id="sunHour" min="5" max="19" step="0.25" value="12" aria-label="Time of day">
+
+      <h3 class="sub">Wind</h3>
+      <label class="fld">Show seasonal wind<select id="wind"><option value="">Off</option><option value="amihan">Amihan: north-east, about Nov–Mar</option><option value="habagat">Habagat: south-west, about Jun–Oct</option></select></label>
+      <p class="muted small0">Put smell- and dust-producing areas (piggery, compost, manure) downwind of houses and poultry.</p>
+
+      <h3 class="sub">Boundary</h3>
+      <p class="muted small0" id="kmlNote">Traced from your satellite screenshot and scaled to 22 acres. Import a Google Earth KML for the surveyed boundary and survey points.</p>
+      <div class="btnrow">
+        <button class="btn" id="importKml"><i data-lucide="map-pin"></i>Import KML</button>
+        <button class="btn" id="resetBoundary" hidden><i data-lucide="rotate-ccw"></i>Use traced boundary</button>
+      </div>
+      <input type="file" id="kmlFile" accept=".kml,application/vnd.google-earth.kml+xml" hidden>
+
       <h3 class="sub">Categories</h3>
       <div class="switches" id="layerList"></div>
       <h3 class="sub">Snapping</h3>

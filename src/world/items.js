@@ -23,11 +23,14 @@ function createTreePool(scene, capacity) {
   const base = (i) => c.setHSL(0.27 + (i % 7) * 0.01, 0.45, 0.22 + (i % 5) * 0.025);
   const dirty = () => { trunk.instanceMatrix.needsUpdate = crown.instanceMatrix.needsUpdate = true; crown.computeBoundingSphere(); };
 
+  let lift = () => 0;
+  const byOwner = new Map();
   function set(i, item) {
-    const size = item.dims?.size ?? 5, h = size * 0.9;
+    byOwner.set(i, item);
+    const size = item.dims?.size ?? 5, h = size * 0.9, y0 = lift(item.x, item.z);
     d.rotation.set(0, 0, 0);
-    d.position.set(item.x, h * 0.35, item.z); d.scale.set(1, h * 0.7, 1); d.updateMatrix(); trunk.setMatrixAt(i, d.matrix);
-    d.position.set(item.x, h * 0.75, item.z); d.scale.set(size * 0.55, size * 0.5, size * 0.55); d.rotation.y = i; d.updateMatrix(); crown.setMatrixAt(i, d.matrix);
+    d.position.set(item.x, y0 + h * 0.35, item.z); d.scale.set(1, h * 0.7, 1); d.updateMatrix(); trunk.setMatrixAt(i, d.matrix);
+    d.position.set(item.x, y0 + h * 0.75, item.z); d.scale.set(size * 0.55, size * 0.5, size * 0.55); d.rotation.y = i; d.updateMatrix(); crown.setMatrixAt(i, d.matrix);
     dirty();
   }
   return {
@@ -36,6 +39,7 @@ function createTreePool(scene, capacity) {
     add(item) { const i = free.pop(); if (i === undefined) return -1; owner[i] = item.id; set(i, item); return i; },
     set(i, item) { if (i >= 0) set(i, item); },
     remove(i) { if (i < 0) return; owner[i] = null; park(i); crown.setColorAt(i, base(i)); crown.instanceColor.needsUpdate = true; free.push(i); dirty(); },
+    lift(fn) { lift = fn; byOwner.forEach((item, i) => { if (owner[i] === item.id) set(i, item); }); },
     highlight(i, on) { if (i < 0) return; crown.setColorAt(i, on ? c.set(0x4aa3ff) : base(i)); crown.instanceColor.needsUpdate = true; },
     owner: (i) => owner[i],
   };
@@ -48,6 +52,7 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
   const pool = createTreePool(scene, treeCapacity);
   const items = new Map();
   let nextId = 1;
+  let heightAt = () => 0;                     // ground height, set when terrain is on
 
   const dimsOf = (item) => ({ ...(TYPES[item.type].dims || {}), ...(item.dims || {}) });
 
@@ -56,7 +61,7 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     item.dims = dimsOf(item);
     if (T.pooled) { item.slot = pool.add(item); return; }
     const g = new THREE.Group();
-    g.position.set(item.x, 0, item.z);
+    g.position.set(item.x, heightAt(item.x, item.z), item.z);
     g.rotation.y = rad(item.ry || 0);
     root.add(g);
     g.updateMatrixWorld(true);
@@ -112,7 +117,7 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     rebuild(item) { unbuild(item); build(item); },
     move(item) {
       if (TYPES[item.type].pooled) { pool.set(item.slot, item); return; }
-      item.group.position.set(item.x, 0, item.z);
+      item.group.position.set(item.x, heightAt(item.x, item.z), item.z);
       item.group.rotation.y = rad(item.ry || 0);
       item.group.updateMatrixWorld(true);
     },
@@ -158,6 +163,12 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
       return local.map(([x, z]) => [item.x + x * c + z * s, item.z - x * s + z * c]);
     },
     nameOf: (item) => item.name || TYPES[item.type].label,
+    // Sit every item on the ground surface (terrain on) or back on y = 0.
+    setHeight(fn) {
+      heightAt = fn || (() => 0);
+      pool.lift(heightAt);
+      items.forEach((i) => { if (i.group) { i.group.position.y = heightAt(i.x, i.z); i.group.updateMatrixWorld(true); } });
+    },
     setTreesVisible(v) { pool.crown.visible = v; pool.trunk.visible = v; },
     // Selection look for trees (other items use their outline).
     highlight(item, on) { if (TYPES[item.type].pooled) pool.highlight(item.slot, on); },

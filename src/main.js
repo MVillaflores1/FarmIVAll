@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   createIcons, Eye, Pencil, Undo2, Redo2, Save, Search, Map as MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
   RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
-  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown, FileUp, MapPin,
 } from 'lucide';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './styles.css';
@@ -24,6 +24,9 @@ import { schedule, parseDay, fmtDay, addDays, niceDay, today } from './plan/sche
 import { checkRules, TARGETS } from './plan/rules.js';
 import { renderSitePlan, buildingDrawing, svgToPng } from './plan/exporter.js';
 import { getDownloads } from './editor/storage.js';
+import { createTerrain } from './site/terrain.js';
+import { sunPosition, sunVector, createWind } from './site/climate.js';
+import { parseKml, projector, ringArea } from './site/kml.js';
 import { readDraft, loadSaved } from './editor/storage.js';
 import savedLayout from './data/layout.json';
 
@@ -66,7 +69,7 @@ function facts() {
   const n = houseItems().length;
   const count = (t) => world.list(t).length;
   const rows = [
-    ['Farm', `${SITE.acres} acres (${(SITE.acres * 0.404686).toFixed(1)} ha)`],
+    ['Farm', (() => { const a = ringArea(site.ring); return `${(a / 4046.86).toFixed(1)} acres (${(a / 10000).toFixed(1)} ha)`; })()],
     ['Broiler houses', `${n} × ${FLOCK.heads.toLocaleString()} heads`],
     ['Birds per cycle', (n * FLOCK.heads).toLocaleString()],
     ['Each house', `${D.length} m × ${H.width} m, ${Math.round(D.bedArea)} m² of beds`],
@@ -392,7 +395,7 @@ function syncHouses() {
 toggle('tAir', 'air', syncHouses);
 toggle('tLit', 'lit', syncHouses);
 toggle('tRoof', 'roof', syncHouses);
-toggle('tSat', 'sat', (on) => site.setSatellite(on));
+toggle('tSat', 'sat', (on) => { site.setSatellite(on); if (env.terrain) updateTerrain(); });
 toggle('tSpin', 'spin', (on) => (controls.autoRotate = on));
 toggle('tTags', 'tags', () => (tags.hidden = editor.on || !state.tags));
 toggle('tZones', 'zones', () => { applyPlan(); zoneLabels.hidden = !state.zones; });
@@ -451,6 +454,7 @@ const editor = createEditor({
     tags.hidden = editor?.on || !state.tags;
     showSet(active);
     renderZones();
+    if (typeof updateTerrain === 'function' && world.list('spotHeight').length) updateTerrain();
   },
   onSelect(item) {
     if (item?.type === 'broilerHouse') focus = item;
@@ -482,7 +486,7 @@ function showTab(name) {
 }
 tabBtns.forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 
-const GROUP_ICON = { Poultry: 'bird', Swine: 'piggy-bank', Cattle: 'fence', Buildings: 'building-2', Utilities: 'zap', Access: 'route', Nature: 'tree-deciduous' };
+const GROUP_ICON = { Survey: 'map-pin', Poultry: 'bird', Swine: 'piggy-bank', Cattle: 'fence', Buildings: 'building-2', Utilities: 'zap', Access: 'route', Nature: 'tree-deciduous' };
 function renderPalette(q = '') {
   const t = q.trim().toLowerCase();
   $('palList').innerHTML = GROUPS.map((g) => {
@@ -501,7 +505,7 @@ $('palSearch').addEventListener('input', (e) => renderPalette(e.target.value));
 const ICONS = {
   Eye, Pencil, Undo2, Redo2, Save, Search, Map: MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
   RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
-  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown, FileUp, MapPin,
 };
 function icons() { createIcons({ icons: ICONS }); }
 renderPalette();
@@ -641,6 +645,114 @@ $('expCsv').addEventListener('click', (e) => {
   saveFile(`farm-materials-${stamp()}.csv`, csv, e.currentTarget);
 });
 
+// ---------- site conditions: terrain, sun, wind, surveyed boundary ----------
+const terrain = createTerrain({ scene, satMaterial: site.satMesh.material });
+const env = { terrain: false, contours: true, arrows: true, exag: 3, interval: 0.5, sun: false, hour: 12, date: today() };
+function updateTerrain() {
+  const pts = world.list('spotHeight').map((i) => [i.x, i.z, +(i.dims?.elev ?? 0)]);
+  const ok = terrain.setPoints(pts);
+  $('terrNote').textContent = ok
+    ? (() => { const [lo, hi] = terrain.range(); return `${pts.length} spot heights · ground from ${lo.toFixed(1)} m to ${hi.toFixed(1)} m (${(hi - lo).toFixed(1)} m of fall).`; })()
+    : `Add ${3 - pts.length} more spot height${3 - pts.length === 1 ? '' : 's'} (catalog › Survey), or import a heights file, to see slopes, contours and drainage.`;
+  const on = env.terrain && ok;
+  terrain.setExaggeration(env.exag);
+  terrain.setOptions({ contours: env.contours, arrows: env.arrows, interval: env.interval });
+  terrain.setMaterial(state.sat && site.hasSatellite ? site.satMesh.material : new THREE.MeshStandardMaterial({ color: 0x8db35a, roughness: 1 }));
+  terrain.enable(on);
+  site.satMesh.visible = !on && state.sat && site.hasSatellite;
+  site.landMesh.visible = !on && !(state.sat && site.hasSatellite);
+  world.setHeight(on ? terrain.heightAt : null);
+  site.setLift(on ? terrain.heightAt : null);
+}
+const sw = (id, key, fn) => $(id).addEventListener('click', (e) => { const b = e.currentTarget; const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); env[key] = v; fn?.(v); });
+sw('tTerrain', 'terrain', updateTerrain);
+sw('tContours', 'contours', updateTerrain);
+sw('tArrows', 'arrows', updateTerrain);
+$('terrEx').addEventListener('change', (e) => { env.exag = +e.target.value; updateTerrain(); });
+$('terrInt').addEventListener('change', (e) => { env.interval = +e.target.value; updateTerrain(); });
+// Heights file: one point per line as east, north, elevation (metres, farm coordinates).
+$('importHeights').addEventListener('click', () => $('heightsFile').click());
+$('heightsFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const rows = (await f.text()).split(/\r?\n/).map((l) => l.split(/[,;\t]/).map((t) => parseFloat(t))).filter((r) => r.length >= 3 && r.slice(0, 3).every(Number.isFinite));
+  if (!rows.length) { $('terrNote').textContent = 'No points found. Use one line per point: east, north, elevation (metres).'; return; }
+  editor.checkpoint();
+  rows.forEach(([E, N, el]) => world.add({ type: 'spotHeight', x: E, z: -N, dims: { elev: el }, status: 'existing' }));
+  editor.commit();
+  if (!env.terrain) $('tTerrain').click(); else updateTerrain();
+});
+
+// Sun: real position for a date and time, or the default afternoon light.
+$('sunDate').value = fmtDay(env.date);
+$('sunLat').value = settings.latitude;
+function updateSun() {
+  const h = Math.floor(env.hour), m = Math.round((env.hour - h) * 60);
+  $('sunV').textContent = `${h}:${String(m).padStart(2, '0')}`;
+  if (!env.sun) { site.setSun(null); return; }
+  const p = sunPosition(settings.latitude, env.date, env.hour);
+  site.setSun(sunVector(p));
+  $('sunV').textContent += p.elevation > 0 ? ` · sun ${Math.round(p.elevation)}° up` : ' · below the horizon';
+}
+sw('tSun', 'sun', updateSun);
+$('sunHour').addEventListener('input', (e) => { env.hour = +e.target.value; updateSun(); });
+$('sunDate').addEventListener('change', (e) => { env.date = parseDay(e.target.value) || today(); updateSun(); });
+$('sunLat').addEventListener('change', (e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { settings.latitude = v; editor.touch(); } updateSun(); });
+
+// Wind streaks across the whole map.
+const xsB = site.ring.map((p) => p[0]), zsB = site.ring.map((p) => p[1]);
+const wind = createWind(scene, [Math.min(...xsB) - 60, Math.min(...zsB) - 60, Math.max(...xsB) + 60, Math.max(...zsB) + 60], (x, z) => terrain.heightAt(x, z));
+$('wind').addEventListener('change', (e) => wind.set(e.target.value));
+
+// Surveyed boundary from Google Earth.
+function boundaryNote() {
+  const a = ringArea(site.ring);
+  $('kmlNote').textContent = site.boundaryIsTraced
+    ? `Traced from your satellite screenshot and scaled to ${SITE.acres} acres. Import a Google Earth KML for the surveyed boundary and survey points.`
+    : `Surveyed boundary from KML: ${(a / 4046.86).toFixed(2)} acres (${(a / 10000).toFixed(2)} ha).`;
+  $('resetBoundary').hidden = site.boundaryIsTraced;
+  facts();
+}
+if (settings.boundary) site.setBoundary(settings.boundary);
+boundaryNote();
+$('importKml').addEventListener('click', () => $('kmlFile').click());
+$('kmlFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  let k;
+  try { k = parseKml(await f.text()); } catch (err) { $('kmlNote').textContent = err.message; return; }
+  if (!k.polygons.length && !k.points.length) { $('kmlNote').textContent = 'No boundary or points found in that file.'; return; }
+  const poly = k.polygons.sort((a, b) => b.length - a.length)[0];
+  const ref = poly || k.points.map((p) => [p.lon, p.lat]);
+  const lat0 = ref.reduce((t, c) => t + c[1], 0) / ref.length, lon0 = ref.reduce((t, c) => t + c[0], 0) / ref.length;
+  const proj = projector(lat0, lon0);
+  // Line the imported shape up with the current boundary's center (the satellite image has no coordinates).
+  const cx = xsB.reduce((t, v) => t + v, 0) / xsB.length, cz = zsB.reduce((t, v) => t + v, 0) / zsB.length;
+  const raw = poly ? poly.map(proj) : null;
+  const ox = raw ? cx - raw.reduce((t, p) => t + p[0], 0) / raw.length : cx, oz = raw ? cz - raw.reduce((t, p) => t + p[1], 0) / raw.length : cz;
+  const ring = raw ? raw.map(([x, z]) => [+(x + ox).toFixed(2), +(z + oz).toFixed(2)]) : null;
+  if (ring && ring.length > 3 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring.pop();
+  const pts = k.points.map((p) => { const [x, z] = proj([p.lon, p.lat]); return { ...p, x: x + ox, z: z + oz }; });
+  const withAlt = pts.filter((p) => p.alt != null);
+  const a = ring ? ringArea(ring) : 0;
+  openModal('Import from Google Earth', `<div style="background:var(--panel);padding:16px;border-radius:10px;max-width:560px;margin:0 auto">
+    ${ring ? `<p><b>Boundary:</b> ${ring.length} corners, ${(a / 4046.86).toFixed(2)} acres (${(a / 10000).toFixed(2)} ha). The current boundary is ${(ringArea(site.ring) / 4046.86).toFixed(2)} acres.</p>` : ''}
+    ${pts.length ? `<p><b>Points:</b> ${pts.length}${withAlt.length ? `, ${withAlt.length} with elevation (added as spot heights)` : ''}.</p>` : ''}
+    <p class="muted">The imported shape is centered on the current boundary. If the satellite map doesn't line up, turn it off under Layers.</p></div>`, [
+    { label: 'Cancel', run: closeModal },
+    { label: ring ? 'Use this boundary' : 'Add points', primary: true, run: () => {
+      if (ring) { site.setBoundary(ring); settings.boundary = ring; }
+      if (pts.length) {
+        editor.checkpoint();
+        pts.forEach((p) => world.add({ type: 'spotHeight', x: +p.x.toFixed(2), z: +p.z.toFixed(2), dims: { elev: p.alt ?? 0 }, name: p.name, status: 'existing' }));
+        editor.commit();
+      } else editor.touch();
+      boundaryNote(); planPanel(); editor.refresh(); closeModal();
+    } },
+  ]);
+});
+$('resetBoundary').addEventListener('click', () => { site.setBoundary(null); settings.boundary = null; editor.touch(); boundaryNote(); planPanel(); editor.refresh(); });
+
 // ---------- layers by category + snapping ----------
 const LAYER_GROUPS = [...GROUPS, 'Zones'];
 $('layerList').innerHTML = LAYER_GROUPS.map((g) => `<button class="switch" data-layer="${g}" aria-pressed="true"><span>${g}</span></button>`).join('');
@@ -767,6 +879,7 @@ function loop() {
   if (Math.abs(nearZ - camera.near) > nearZ * 0.2) { camera.near = nearZ; camera.far = dist * 8 + 1500; camera.updateProjectionMatrix(); }
   site.followSun(controls.target);
   shapeTool.update();
+  wind.update(dt);
   renderer.render(scene, camera);
   placeZoneLabels();
 

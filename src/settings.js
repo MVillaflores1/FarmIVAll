@@ -35,6 +35,8 @@ export const settings = {
   units: 'm',                                   // 'm' or 'ft'
   currency: '₱',
   scenario: 'Main plan',
+  boundary: null,                               // surveyed boundary [[x, z], ...] replacing the traced one
+  latitude: 13,                                 // for the sun; about right for the Philippines
 };
 
 export const rate = (k) => +settings.rates[k] || DEFAULT_RATES[k].value;
@@ -47,6 +49,8 @@ export function applySettings(obj) {
   if (obj.units === 'm' || obj.units === 'ft') settings.units = obj.units;
   if (typeof obj.currency === 'string' && obj.currency.length <= 4) settings.currency = obj.currency;
   if (typeof obj.scenario === 'string') settings.scenario = obj.scenario.slice(0, 60);
+  settings.boundary = Array.isArray(obj.boundary) && obj.boundary.length >= 3 ? obj.boundary.map((p) => [+p[0], +p[1]]) : null;
+  if (Number.isFinite(+obj.latitude)) settings.latitude = Math.max(-60, Math.min(60, +obj.latitude));
 }
 export const serializeSettings = () => JSON.parse(JSON.stringify(settings));
 

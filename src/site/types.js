@@ -207,6 +207,19 @@ export const siteTypes = {
     },
   },
 
+  // ---------- survey ----------
+  spotHeight: {
+    label: 'Spot height', group: 'Survey', marker: false, flat: true, noTint: true, height: 2,
+    dims: { elev: 10 }, footprint: () => [1.5, 1.5],
+    info: 'A surveyed ground elevation. Place three or more, then turn on Terrain in Layers to see slopes, contours and where water drains.',
+    build(g, d) {
+      const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), FM.steel);
+      stake.position.y = 0.8; g.add(stake);
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.35, 0.03), new THREE.MeshStandardMaterial({ color: 0xff6a00 }));
+      flag.position.set(0.3, 1.45, 0); g.add(flag);
+    },
+  },
+
   // ---------- nature ----------
   tree: {
     label: 'Tree', group: 'Nature', marker: false, pooled: true, height: 5,
