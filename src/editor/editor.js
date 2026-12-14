@@ -29,7 +29,7 @@ function gap(a, b) {
 
 // Select (tap, Shift+tap, drag a box), move, rotate, resize, duplicate, delete and add anything on
 // the farm, and record each item's project status, phase, cost and notes.
-export function createEditor({ scene, camera, controls, dom, stage, world, ring, ui, defaults, onChange, onSelect, onSelection = () => {}, busy = () => false }) {
+export function createEditor({ scene, camera, controls, dom, stage, world, ring, ui, defaults, onChange, onSelect, onSelection = () => {}, busy = () => false, extraBad = () => false }) {
   const ray = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const ndc = new THREE.Vector2(), pt = new THREE.Vector3(), proj = new THREE.Vector3();
@@ -132,7 +132,7 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
       if (!on) return;
       const r = res.get(i.id);
       if (!r) { i.outline.visible = false; return; }
-      const bad = !r.inB || r.overlap;
+      const bad = !r.inB || r.overlap || extraBad(i);
       const tight = r.nearHouse >= 0 && r.nearHouse < POULTRY_ZONE.houseGap;
       i.outline.material.color.set(bad ? 0xe0392b : tight ? 0xf2a400 : isSel(i) ? 0x1f6fd1 : 0xffffff);
     });
@@ -177,9 +177,12 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
     const gids = new Set(list.map((i) => i.gid).filter(Boolean));
     return gids.size ? [...list, ...world.list().filter((i) => i.gid && gids.has(i.gid))] : list;
   };
+  let selChanged = false;
   function setSel(list) {
+    const before = sel.map((i) => i.id).join();
     sel.forEach((i) => world.highlight(i, false));
     sel = [...new Set(withGroups(list))].filter((i) => world.items.has(i.id));
+    selChanged = before !== sel.map((i) => i.id).join();
     sel.forEach((i) => world.highlight(i, true));
     refresh();
     panel();
@@ -187,7 +190,8 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
 
   function panel() {
     const n = sel.length, s = one();
-    onSelection(n);
+    onSelection(n, selChanged);
+    selChanged = false;
     ui.hint.hidden = n > 0;
     ui.actions.hidden = n === 0;
     ui.selected.hidden = !s;
@@ -582,6 +586,8 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
       return item;
     },
     get dirty() { return dirty; },
+    // Settings changed outside the layout (prices, rates, rules): keep them in the draft and show Save.
+    touch() { save(); },
     setSnap(grid, edges) { opts.grid = grid; opts.edges = edges; },
     setSaved({ isDirty, at, where }) { dirty = isDirty; savedAt = at || 0; savedWhere = where || ''; status(); },
     refresh,

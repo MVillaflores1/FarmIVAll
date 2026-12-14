@@ -19,6 +19,7 @@ export const cattleTypes = {
     },
   },
   cattleShed: {
+    openSides: true,
     label: 'Cattle shed', group: 'Cattle', marker: true, height: 5,
     dims: { w: 20, d: 8, h: 3.5 }, paint: true, footprint: (d) => [d.w, d.d],
     info: 'Open-sided roof for shade and rain cover, with room for feed troughs.',

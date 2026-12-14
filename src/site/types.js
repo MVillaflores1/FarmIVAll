@@ -54,6 +54,7 @@ export const siteTypes = {
     build: (g, d, it) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: d.h, wall: wallOf(it, FM.wallGray), roof: roofOf(it) }),
   },
   compostShed: {
+    openSides: true,
     label: 'Manure / compost shed', group: 'Buildings', marker: true, height: 4.5,
     dims: { w: 10, d: 6, h: 3 }, paint: true, footprint: wd,
     info: 'Roofed shed where manure is composted between flocks or herds.',
@@ -105,6 +106,7 @@ export const siteTypes = {
     build: (g, d, it) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: d.h, wall: wallOf(it), roof: roofOf(it, FM.roofWhite) }),
   },
   generator: {
+    openSides: true,
     label: 'Backup generator', group: 'Utilities', marker: true, height: 3.8,
     dims: { w: 5, d: 4, h: 2.8 }, paint: true, footprint: wd,
     info: 'Takes over during long cloudy spells or outages. Keep it away from the houses for noise and fumes.',

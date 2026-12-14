@@ -8,6 +8,8 @@ const OLD_DRAFT = 'farmivall-layout-v2';
 const DOC = 'layouts/current';
 const TREES = 'layouts/current-trees';
 
+import { serializeSettings } from '../settings.js';
+
 const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
 let dbP = null, dlP = null;
@@ -25,7 +27,7 @@ export function readDraft() {
   return null;
 }
 export function writeDraft(items, dirty) {
-  try { localStorage.setItem(DRAFT, JSON.stringify({ items, at: Date.now(), dirty })); } catch (e) { /* storage unavailable */ }
+  try { localStorage.setItem(DRAFT, JSON.stringify({ items, settings: serializeSettings(), at: Date.now(), dirty })); } catch (e) { /* storage unavailable */ }
 }
 export function clearDraft() {
   try { localStorage.removeItem(DRAFT); localStorage.removeItem(OLD_DRAFT); } catch (e) { /* ignore */ }
@@ -48,7 +50,7 @@ export async function loadSaved() {
     const [a, b] = await timeout(Promise.all([db.doc(DOC).get(), db.doc(TREES).get()]), 12000);
     if (!a.exists) return null;
     const d = a.data();
-    return { items: join(d.items || [], b.exists ? b.data().trees || [] : []), savedAt: d.savedAt || 0 };
+    return { items: join(d.items || [], b.exists ? b.data().trees || [] : []), settings: d.settings || null, savedAt: d.savedAt || 0 };
   } catch (e) {
     return null;
   }
@@ -61,7 +63,7 @@ export async function save(items) {
   if (!db) { writeDraft(items, false); return { where: 'browser', savedAt }; }
   const { main, trees } = split(items);
   await timeout(db.doc(TREES).set({ trees, savedAt }), 20000);
-  await timeout(db.doc(DOC).set({ items: main, savedAt, version: 3 }), 20000);
+  await timeout(db.doc(DOC).set({ items: main, settings: serializeSettings(), savedAt, version: 3 }), 20000);
   writeDraft(items, false);
   return { where: 'cloud', savedAt };
 }

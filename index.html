@@ -108,6 +108,26 @@
             <label class="fld">Cost (₱)<input id="edCost" type="text" inputmode="numeric" placeholder="0"></label>
           </div>
           <label class="fld">Notes<textarea id="edNotes" rows="3" maxlength="1000" placeholder="Supplier, timing, open questions…"></textarea></label>
+          <div id="edExtras">
+            <h3 class="sub">Cost</h3>
+            <p class="costline" id="xCost"></p>
+            <table class="bom" id="xBom"></table>
+            <h3 class="sub">Schedule</h3>
+            <div class="grid3">
+              <label class="fld">Start<input id="xStart" type="date"></label>
+              <label class="fld">Days<input id="xDays" type="number" min="1" step="1" inputmode="numeric"></label>
+              <label class="fld">Starts after<select id="xAfter"></select></label>
+            </div>
+            <div class="row"><h3 class="sub">Progress</h3><span class="val" id="xProgV">0%</span></div>
+            <input type="range" id="xProg" min="0" max="100" step="5" value="0" aria-label="Progress">
+            <h3 class="sub">Photos</h3>
+            <div class="photos" id="xPhotos"></div>
+            <div class="btnrow">
+              <button class="btn" id="xAddPhoto" hidden><i data-lucide="camera"></i>Add photo</button>
+              <button class="btn" id="xDrawing"><i data-lucide="ruler"></i>Drawing</button>
+            </div>
+            <input type="file" id="xFile" accept="image/*" hidden multiple>
+          </div>
           <h3 class="sub">Position</h3>
           <div class="grid3">
             <label class="fld">East (m)<input id="edPosE" type="number" step="0.5" inputmode="decimal"></label>
@@ -161,14 +181,40 @@
         <button data-c="none" class="on">None</button>
         <button data-c="status">Status</button>
         <button data-c="phase">Phase</button>
+        <button data-c="progress">Progress</button>
       </div>
-      <div class="row"><h3 class="sub">Timeline</h3><span class="val" id="timelineV">Everything, including ideas</span></div>
+      <div class="row"><h3 class="sub">Timeline</h3><div class="seg mini" id="tlMode"><button data-m="phase" class="on">By phase</button><button data-m="date">By date</button></div></div>
+      <p class="val left" id="timelineV">Everything, including ideas</p>
       <input type="range" id="timeline" min="0" max="5" value="5" aria-label="Timeline">
-      <div class="ticks"><span>Today</span><span>P1</span><span>P2</span><span>P3</span><span>P4</span><span>All</span></div>
+      <div class="ticks" id="ticks"><span>Today</span><span>P1</span><span>P2</span><span>P3</span><span>P4</span><span>All</span></div>
+
+      <h3 class="sub">Checks</h3>
+      <div id="checks"></div>
+
       <h3 class="sub">Budget</h3>
       <div id="budget"></div>
+
+      <h3 class="sub">Schedule</h3>
+      <div id="gantt"></div>
+
+      <h3 class="sub">Materials</h3>
+      <p class="muted small0">Quantities are rough estimates from each item's size. Enter your local prices and costs fill in automatically wherever you haven't typed a cost yourself.</p>
+      <div id="materials"></div>
+      <details class="fold"><summary>Estimating rates</summary><div id="rates"></div></details>
+
+      <h3 class="sub">Spacing rules</h3>
+      <p class="muted small0">Starting examples. Set them to your local requirements; broken rules turn red on the map and show under Checks.</p>
+      <div id="rules"></div>
+      <button class="btn" id="ruleAdd"><i data-lucide="plus"></i>Add rule</button>
+
       <h3 class="sub">Projects</h3>
       <div id="projects"></div>
+
+      <h3 class="sub">Export</h3>
+      <div class="btnrow">
+        <button class="btn" id="expPlan"><i data-lucide="file-image"></i>Site plan</button>
+        <button class="btn" id="expCsv"><i data-lucide="sheet"></i>Materials CSV</button>
+      </div>
     </section>
 
     <section class="tab" data-panel="flock" hidden>
@@ -216,6 +262,13 @@
   </aside>
 </div>
 
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <header><h2 id="mTitle"></h2><button class="icon" id="mClose" aria-label="Close"><i data-lucide="x"></i></button></header>
+    <div class="mbody" id="mBody"></div>
+    <footer id="mFoot"></footer>
+  </div>
+</div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

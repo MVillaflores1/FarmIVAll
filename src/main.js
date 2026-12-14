@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   createIcons, Eye, Pencil, Undo2, Redo2, Save, Search, Map as MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
   RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
-  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown,
 } from 'lucide';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './styles.css';
@@ -18,6 +18,12 @@ import { createEditor } from './editor/editor.js';
 import { createMeasure } from './editor/measure.js';
 import { createShapeTool, ZONE_COLORS, zoneArea, fmtArea } from './editor/shapeTool.js';
 import { STATUS, STATUSES, PHASE, PHASES, statusOf, phaseOf, peso } from './plan.js';
+import { settings, applySettings, DEFAULT_RATES, len, money } from './settings.js';
+import { bom, bomTotals, itemCost, costSource, MAT, MATERIALS } from './plan/materials.js';
+import { schedule, parseDay, fmtDay, addDays, niceDay, today } from './plan/schedule.js';
+import { checkRules, TARGETS } from './plan/rules.js';
+import { renderSitePlan, buildingDrawing, svgToPng } from './plan/exporter.js';
+import { getDownloads } from './editor/storage.js';
 import { readDraft, loadSaved } from './editor/storage.js';
 import savedLayout from './data/layout.json';
 
@@ -48,6 +54,7 @@ const world = createWorld(scene);
 // Start from this browser's draft, else src/data/layout.json, else the config defaults.
 // The layout saved on claude.ai is checked once the page is up (see below).
 const draft = readDraft();
+applySettings(draft?.settings);
 const startLayout = () => (Array.isArray(savedLayout) ? savedLayout : null) || defaultLayout();
 world.load(draft?.items || startLayout());
 
@@ -148,69 +155,189 @@ function setCut(on) {
   applyPlan();
 }
 
-// ---------- project plan: timeline, colors, budget ----------
-const plan = { color: 'none', upTo: 5 };
+// ---------- project plan: timeline, colors, checks, budget, schedule, materials, rules ----------
+const plan = { color: 'none', mode: 'phase', upTo: 5, date: null };
 const TIMELINE = ['Today: existing and under construction', 'Through Phase 1', 'Through Phase 2', 'Through Phase 3', 'Through Phase 4', 'Everything, including ideas'];
 const layerOn = {};
+let sched = new Map(), violations = [], badIds = new Set();
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+const LISTED = (i) => !['tree', 'zone', 'roadSegment', 'pipeRun', 'fenceRun'].includes(i.type);
+
+function dateRange() {
+  const v = [...sched.values()];
+  if (!v.length) return null;
+  return [new Date(Math.min(...v.map((s) => s.start))), new Date(Math.max(...v.map((s) => s.end)))];
+}
 function shownOnTimeline(i) {
   if (layerOn[TYPES[i.type].group] === false) return false;
   if (i.type === 'zone') return state.zones;
   const st = statusOf(i);
-  if (st === 'existing' || st === 'building') return true;
+  if (st === 'existing') return true;
+  if (plan.mode === 'date') {
+    const s = sched.get(i.id);
+    if (!s || !plan.date) return st === 'building';
+    return s.start <= plan.date;
+  }
+  if (st === 'building') return true;
   if (st === 'idea') return plan.upTo >= 5;
   return plan.upTo >= phaseOf(i);
 }
+const progressColor = (i) => {
+  const p = +i.progress || 0;
+  if (statusOf(i) === 'existing' || p >= 100) return 0x18a058;
+  return p > 0 ? 0xf2a400 : 0x9aa3ab;
+};
 function applyPlan() {
   world.list().forEach((i) => {
     if (!i.group) return;
     i.group.visible = shownOnTimeline(i) && (!cutHouse || i.type !== 'broilerHouse' || i === cutHouse);
     const color = plan.color === 'status' ? STATUS[statusOf(i)].color
-      : plan.color === 'phase' ? (statusOf(i) === 'existing' ? STATUS.existing.color : PHASE[phaseOf(i)]?.color) : null;
+      : plan.color === 'phase' ? (statusOf(i) === 'existing' ? STATUS.existing.color : PHASE[phaseOf(i)]?.color)
+        : plan.color === 'progress' ? progressColor(i) : null;
     world.tint(i, color);
   });
 }
-const SKIP_LIST = new Set(['tree', 'roadSegment', 'pipeRun', 'fenceRun']);
+function refreshPlan() {
+  sched = schedule(world.list().filter(LISTED));
+  violations = checkRules(world, site.ring, (i) => i.group?.visible !== false);
+  badIds = new Set(violations.flatMap((v) => [v.a.id, v.b?.id].filter(Boolean)));
+}
+function focusItem(i) {
+  const [fw] = TYPES[i.type].footprint(i.dims || {});
+  const d = Math.max(25, Math.min(fw, 200) * 1.6);
+  goTo(V(i.x + d * 0.6, d * 0.7, i.z + d), V(i.x, 0, i.z));
+  if (editor.on) editor.select([i]); else showInfo(i);
+}
+
 function planPanel() {
-  const all = world.list().filter((i) => i.type !== 'tree' || i.cost);
-  const sum = (arr) => arr.reduce((t, i) => t + (+i.cost || 0), 0);
+  refreshPlan();
+  // Checks: broken spacing rules.
+  $('checks').innerHTML = violations.length
+    ? violations.map((v, k) => `<button data-v="${k}"><b>${esc(world.nameOf(v.a))}</b> is ${len(v.dist)} from ${v.b ? '<b>' + esc(world.nameOf(v.b)) + '</b>' : 'the boundary'} · rule: at least ${len(+v.rule.min, 0)}</button>`).join('')
+    : '<p class="chk-ok">All spacing rules are met.</p>';
+
+  // Budget by phase, using typed costs or the materials estimate.
+  const all = world.list().filter(LISTED);
+  const sum = (arr) => arr.reduce((t, i) => t + itemCost(i), 0);
   const rows = [
     ...PHASES.map((p) => [p.label, all.filter((i) => statusOf(i) !== 'existing' && statusOf(i) !== 'idea' && phaseOf(i) === p.key), p.color]),
     ['Ideas', all.filter((i) => statusOf(i) === 'idea'), STATUS.idea.color],
   ].filter(([, arr]) => arr.length);
-  const hex = (c) => '#' + c.toString(16).padStart(6, '0');
-  const total = sum(all.filter((i) => statusOf(i) !== 'existing'));
-  const noCost = all.filter((i) => statusOf(i) !== 'existing' && !i.cost && !SKIP_LIST.has(i.type)).length;
+  const planned = all.filter((i) => statusOf(i) !== 'existing');
+  const total = sum(planned.filter((i) => statusOf(i) !== 'idea'));
+  const noCost = planned.filter((i) => !itemCost(i)).length;
   $('budget').innerHTML = rows.map(([l, arr, c]) =>
-    `<div class="brow"><span class="sw" style="background:${hex(c)}"></span><span>${l}</span><span class="n">${arr.length} items</span><b>${sum(arr) ? peso(sum(arr)) : '—'}</b></div>`).join('')
-    + `<div class="brow tot"><span></span><span>Total planned</span><span></span><b>${total ? peso(total) : '—'}</b></div>`
-    + (noCost ? `<p class="note">${noCost} planned item${noCost > 1 ? 's have' : ' has'} no cost yet. Select one in Edit farm and enter its cost.</p>` : '');
-  const items = world.list().filter((i) => !SKIP_LIST.has(i.type) && statusOf(i) !== 'existing');
+    `<div class="brow"><span class="sw" style="background:${hex(c)}"></span><span>${l}</span><span class="n">${arr.length} items</span><b>${sum(arr) ? money(sum(arr)) : '—'}</b></div>`).join('')
+    + `<div class="brow tot"><span></span><span>Total (excluding ideas)</span><span></span><b>${total ? money(total) : '—'}</b></div>`
+    + (noCost ? `<p class="note">${noCost} planned item${noCost > 1 ? 's have' : ' has'} no cost yet: enter material prices below, or type a cost on the item.</p>` : '');
+
+  // Schedule (Gantt).
+  const range = dateRange();
+  if (!range) $('gantt').innerHTML = '<p class="muted small0">No dates yet. Select an item in Edit mode and give it a start date and duration, or make it start after another item.</p>';
+  else {
+    const [a, b] = range, span = Math.max(1, (b - a) / 864e5 + 1);
+    const pct = (dt) => ((dt - a) / 864e5 / span) * 100;
+    const t = today(), tp = pct(t);
+    const rowsG = [...sched.entries()].map(([id, s]) => [world.items.get(id), s]).filter(([i]) => i).sort((x, y) => x[1].start - y[1].start);
+    $('gantt').innerHTML = `<div class="gantt"><div class="scale"><span>${niceDay(a)}</span><span>${niceDay(b)}</span></div>`
+      + rowsG.map(([i, s]) => `<div class="g" data-id="${i.id}" title="${esc(world.nameOf(i))}: ${niceDay(s.start)} – ${niceDay(s.end)} (${s.days} days)"><span>${esc(world.nameOf(i))}</span><div class="track"><div class="bar" style="left:${pct(s.start)}%;width:${Math.max(1.5, (s.days / span) * 100)}%"><i style="width:${+i.progress || 0}%"></i></div>${tp >= 0 && tp <= 100 ? `<div class="todayl" style="left:${tp}%"></div>` : ''}</div></div>`).join('') + '</div>';
+  }
+
+  // Materials with editable prices.
+  const mats = bomTotals(planned.filter((i) => statusOf(i) !== 'idea'));
+  const matTotal = mats.reduce((t, m) => t + m.qty * (+settings.prices[m.key] || 0), 0);
+  $('materials').innerHTML = mats.length ? `<table class="mat"><thead><tr><th>Material</th><th>Qty</th><th>Price (${esc(settings.currency)})</th><th>Amount</th></tr></thead><tbody>`
+    + mats.map((m) => `<tr><td>${esc(m.label)}</td><td class="n">${m.qty.toLocaleString()} ${m.unit}</td><td><input data-price="${m.key}" inputmode="decimal" value="${settings.prices[m.key] ?? ''}" placeholder="0" aria-label="Price per ${m.unit} for ${esc(m.label)}"></td><td class="n">${settings.prices[m.key] ? money(m.qty * settings.prices[m.key]) : '—'}</td></tr>`).join('')
+    + `</tbody><tfoot><tr><td colspan="3">Materials total</td><td class="n">${matTotal ? money(matTotal) : '—'}</td></tr></tfoot></table>` : '<p class="muted small0">No planned items to estimate.</p>';
+  $('rates').innerHTML = Object.entries(DEFAULT_RATES).map(([k, r]) => `<label>${esc(r.label)} (${r.unit})<input data-rate="${k}" inputmode="decimal" value="${settings.rates[k]}"></label>`).join('');
+
+  // Spacing rules.
+  const opts = TARGETS().map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  $('rules').innerHTML = settings.rules.map((r, k) => `<div class="rule" data-r="${k}"><input type="checkbox" data-f="on" ${r.on ? 'checked' : ''} aria-label="Rule on"><select data-f="a">${opts.replace('<option value="@boundary">Farm boundary</option>', '')}</select><input data-f="min" inputmode="decimal" value="${r.min}" aria-label="Minimum metres"><select data-f="b">${opts}</select><button data-f="del" aria-label="Remove rule">✕</button></div>`).join('');
+  [...$('rules').children].forEach((row, k) => { row.querySelector('[data-f=a]').value = settings.rules[k].a; row.querySelector('[data-f=b]').value = settings.rules[k].b; });
+
+  // Projects list.
+  const items = all.filter((i) => statusOf(i) !== 'existing');
   const groups = [...PHASES.map((p) => [p.label, items.filter((i) => statusOf(i) !== 'idea' && phaseOf(i) === p.key)]), ['Ideas', items.filter((i) => statusOf(i) === 'idea')]];
   $('projects').innerHTML = groups.filter(([, a]) => a.length).map(([l, a]) =>
-    `<h4>${l}</h4>` + a.map((i) => `<button data-id="${i.id}"><span class="sw" style="background:${hex(STATUS[statusOf(i)].color)}"></span>${esc(world.nameOf(i))}<em>${i.cost ? peso(i.cost) : ''}</em></button>`).join('')).join('');
+    `<h4>${l}</h4>` + a.map((i) => `<button data-id="${i.id}"><span class="sw" style="background:${hex(STATUS[statusOf(i)].color)}"></span>${esc(world.nameOf(i))}<em>${itemCost(i) ? money(itemCost(i)) : ''}</em></button>`).join('')).join('');
+
+  // Map legend.
   const key = plan.color === 'phase' ? [['Existing', STATUS.existing.color], ...PHASES.map((p) => [p.label, p.color])]
-    : plan.color === 'status' ? STATUSES.map((s) => [s.label, s.color]) : [];
+    : plan.color === 'status' ? STATUSES.map((s) => [s.label, s.color])
+      : plan.color === 'progress' ? [['Not started', 0x9aa3ab], ['In progress', 0xf2a400], ['Done / existing', 0x18a058]] : [];
   $('legend').innerHTML = key.map(([l, c]) => `<span><i style="background:${hex(c)}"></i>${l}</span>`).join('');
+  syncTimeline();
+}
+function syncTimeline() {
+  const r = $('timeline');
+  if (plan.mode === 'phase') {
+    r.min = 0; r.max = 5; r.step = 1; r.value = plan.upTo;
+    $('timelineV').textContent = TIMELINE[plan.upTo];
+    $('ticks').innerHTML = '<span>Today</span><span>P1</span><span>P2</span><span>P3</span><span>P4</span><span>All</span>';
+    return;
+  }
+  const range = dateRange();
+  if (!range) { $('timelineV').textContent = 'Give items start dates to use the date timeline'; $('ticks').innerHTML = ''; return; }
+  const days = Math.round((range[1] - range[0]) / 864e5);
+  r.min = 0; r.max = days; r.step = 1;
+  if (!plan.date || plan.date < range[0] || plan.date > range[1]) plan.date = range[1];
+  r.value = Math.round((plan.date - range[0]) / 864e5);
+  $('timelineV').textContent = `As of ${niceDay(plan.date)}`;
+  $('ticks').innerHTML = `<span>${niceDay(range[0])}</span><span>${niceDay(range[1])}</span>`;
 }
 document.querySelectorAll('#colorBy button').forEach((b) => b.addEventListener('click', () => {
   plan.color = b.dataset.c;
   document.querySelectorAll('#colorBy button').forEach((x) => x.classList.toggle('on', x === b));
   applyPlan(); planPanel();
 }));
+document.querySelectorAll('#tlMode button').forEach((b) => b.addEventListener('click', () => {
+  plan.mode = b.dataset.m;
+  document.querySelectorAll('#tlMode button').forEach((x) => x.classList.toggle('on', x === b));
+  syncTimeline(); applyPlan(); editor.deselectHidden();
+}));
 $('timeline').addEventListener('input', (e) => {
-  plan.upTo = +e.target.value;
-  $('timelineV').textContent = TIMELINE[plan.upTo];
+  if (plan.mode === 'phase') { plan.upTo = +e.target.value; $('timelineV').textContent = TIMELINE[plan.upTo]; }
+  else { const r = dateRange(); if (r) { plan.date = addDays(r[0], +e.target.value); $('timelineV').textContent = `As of ${niceDay(plan.date)}`; } }
   applyPlan();
   editor.deselectHidden();
 });
-$('projects').addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-id]');
-  const i = b && world.items.get(+b.dataset.id);
-  if (!i) return;
-  const [fw] = TYPES[i.type].footprint(i.dims || {});
-  const d = Math.max(25, fw * 1.6);
-  goTo(V(i.x + d * 0.6, d * 0.7, i.z + d), V(i.x, 0, i.z));
-  showInfo(i);
+$('projects').addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); const i = b && world.items.get(+b.dataset.id); if (i) focusItem(i); });
+$('gantt').addEventListener('click', (e) => { const g = e.target.closest('.g'); const i = g && world.items.get(+g.dataset.id); if (i) focusItem(i); });
+$('checks').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-v]'); const v = b && violations[+b.dataset.v];
+  if (!v) return;
+  if (editor.on) editor.select([v.a, v.b].filter(Boolean)); else showInfo(v.a);
+  focusItem(v.a);
+});
+$('materials').addEventListener('change', (e) => {
+  const k = e.target.dataset.price; if (!k) return;
+  const v = parseFloat(String(e.target.value).replace(/[^\d.]/g, ''));
+  if (Number.isFinite(v) && v > 0) settings.prices[k] = v; else delete settings.prices[k];
+  editor.touch(); planPanel();
+});
+$('rates').addEventListener('change', (e) => {
+  const k = e.target.dataset.rate; if (!k) return;
+  const v = parseFloat(e.target.value);
+  if (Number.isFinite(v) && v > 0) settings.rates[k] = v; else e.target.value = settings.rates[k];
+  editor.touch(); planPanel();
+});
+$('rules').addEventListener('change', (e) => {
+  const row = e.target.closest('.rule'); if (!row) return;
+  const r = settings.rules[+row.dataset.r], f = e.target.dataset.f;
+  if (f === 'on') r.on = e.target.checked;
+  else if (f === 'min') { const v = parseFloat(e.target.value); if (Number.isFinite(v) && v >= 0) r.min = v; }
+  else r[f] = e.target.value;
+  editor.touch(); planPanel(); editor.refresh();
+});
+$('rules').addEventListener('click', (e) => {
+  if (e.target.dataset.f !== 'del') return;
+  settings.rules.splice(+e.target.closest('.rule').dataset.r, 1);
+  editor.touch(); planPanel(); editor.refresh();
+});
+$('ruleAdd').addEventListener('click', () => {
+  settings.rules.push({ id: 'r' + Date.now().toString(36), a: '@building', b: '@building', min: 10, on: true });
+  editor.touch(); planPanel();
 });
 function showInfo(i) {
   if (!i) return;
@@ -223,7 +350,10 @@ function showInfo(i) {
   $('iT').textContent = world.nameOf(i);
   const bits = [STATUS[statusOf(i)].label];
   if (statusOf(i) !== 'existing') bits.push(PHASE[phaseOf(i)]?.label);
-  if (i.cost) bits.push(peso(i.cost));
+  if (itemCost(i)) bits.push(`${money(itemCost(i))}${costSource(i) === 'estimated' ? ' est.' : ''}`);
+  const sc = sched.get(i.id);
+  if (sc) bits.push(`${niceDay(sc.start)} – ${niceDay(sc.end)}`);
+  if (+i.progress) bits.push(`${i.progress}% done`);
   $('iD').textContent = `${bits.filter(Boolean).join(' · ')}. ${i.notes ? i.notes + ' ' : ''}${TYPES[i.type].info}`;
 }
 function view(name) {
@@ -325,13 +455,15 @@ const editor = createEditor({
   onSelect(item) {
     if (item?.type === 'broilerHouse') focus = item;
     zoneDetails(item);
+    itemExtras(item);
     if (item) { showInfo(item); if (!editor?.on) showTab('details'); }
   },
-  onSelection(n) {
+  onSelection(n, changed) {
     $('selCount').textContent = n === 1 ? '1 selected' : `${n} selected`;
-    if (n) showTab('details');
+    if (n && changed) showTab('details');
   },
   busy: () => measure.on || shapeTool.busy,
+  extraBad: (i) => badIds.has(i.id),
 });
 
 // ---------- app chrome: mode switch, inspector tabs, catalog ----------
@@ -369,7 +501,7 @@ $('palSearch').addEventListener('input', (e) => renderPalette(e.target.value));
 const ICONS = {
   Eye, Pencil, Undo2, Redo2, Save, Search, Map: MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
   RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
-  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown,
 };
 function icons() { createIcons({ icons: ICONS }); }
 renderPalette();
@@ -385,10 +517,128 @@ editor.setSaved({ isDirty: !!draft?.dirty, at: draft && !draft.dirty ? draft.at 
 loadSaved().then((cloud) => {
   if (!cloud) return;
   if (draft?.dirty && draft.at > cloud.savedAt) { editor.setSaved({ isDirty: true, at: cloud.savedAt, where: 'cloud' }); return; }
+  applySettings(cloud.settings);
   world.load(cloud.items);
   editor.setSaved({ isDirty: false, at: cloud.savedAt, where: 'cloud' });
   editor.refresh();
   syncHouses(); facts(); applyPlan(); planPanel(); showSet(active);
+});
+
+// ---------- item details: cost, schedule, progress, photos, drawing ----------
+let extrasItem = null;
+const hasDrawing = (i) => i && (i.type === 'broilerHouse' || TYPES[i.type].paint);
+function itemExtras(item) {
+  const box = $('edExtras');
+  const show = editor.on && item && editor.items.length === 1 && item.type !== 'zone' && item.type !== 'tree';
+  box.hidden = !show;
+  extrasItem = show ? item : null;
+  if (!show) return;
+  const b = bom(item), src = costSource(item), c = itemCost(item);
+  $('xCost').innerHTML = src === 'entered' ? `${money(c)} <span>typed in</span>`
+    : src === 'estimated' ? `${money(c)} <span>estimated from materials</span>`
+      : `— <span>${b.length ? 'enter prices under Plan › Materials, or type a cost above' : 'type a cost above'}</span>`;
+  $('xBom').innerHTML = b.map(({ key, qty }) => `<tr><td>${esc(MAT[key].label)}</td><td>${qty.toLocaleString()} ${MAT[key].unit}</td></tr>`).join('');
+  $('xStart').value = item.start || '';
+  $('xDays').value = item.days || '';
+  const others = world.list().filter((i) => LISTED(i) && i !== item);
+  $('xAfter').innerHTML = '<option value="">—</option>' + others.map((i) => `<option value="${i.id}">${esc(world.nameOf(i))}</option>`).join('');
+  $('xAfter').value = item.after || '';
+  const sc = sched.get(item.id);
+  $('xStart').disabled = !!item.after;
+  $('xStart').title = item.after && sc ? `Starts ${niceDay(sc.start)}, after ${world.nameOf(world.items.get(+item.after) || {})}` : '';
+  $('xProg').value = +item.progress || 0;
+  $('xProgV').textContent = `${+item.progress || 0}%`;
+  $('xPhotos').innerHTML = (item.photos || []).map((ph) => `<a href="${ph.url.startsWith('/_blob/') || ph.url.startsWith('https://') ? esc(ph.url) : '#'}" target="_blank" rel="noopener"><img src="${esc(ph.url)}" alt="Site photo"></a>`).join('');
+  $('xDrawing').hidden = !hasDrawing(item);
+}
+const setX = (key, value) => {
+  const i = extrasItem; if (!i) return;
+  editor.checkpoint();
+  if (value === '' || value == null) delete i[key]; else i[key] = value;
+  editor.commit();
+};
+$('xStart').addEventListener('change', (e) => setX('start', e.target.value));
+$('xDays').addEventListener('change', (e) => { const v = Math.round(+e.target.value); setX('days', v > 0 ? v : ''); });
+$('xAfter').addEventListener('change', (e) => setX('after', e.target.value ? +e.target.value : ''));
+$('xProg').addEventListener('input', (e) => ($('xProgV').textContent = `${e.target.value}%`));
+$('xProg').addEventListener('change', (e) => setX('progress', +e.target.value || ''));
+// Photos go to the artifact's file storage on claude.ai.
+const assetsP = typeof window.claude?.use === 'function' ? window.claude.use('assets').catch(() => null) : Promise.resolve(null);
+assetsP.then((a) => { if (a) $('xAddPhoto').hidden = false; });
+$('xAddPhoto').addEventListener('click', () => $('xFile').click());
+$('xFile').addEventListener('change', async (e) => {
+  const assets = await assetsP, i = extrasItem;
+  const files = [...e.target.files].filter((f) => f.type.startsWith('image/'));
+  e.target.value = '';
+  if (!assets || !i || !files.length) return;
+  $('xAddPhoto').disabled = true;
+  try {
+    const added = [];
+    for (const f of files) { const r = await assets.upload(f); added.push({ id: r.id, url: r.url, at: fmtDay(today()) }); }
+    editor.checkpoint();
+    i.photos = [...(i.photos || []), ...added];
+    editor.commit();
+  } catch (err) {
+    $('xCost').insertAdjacentHTML('afterend', `<p class="muted small0">Couldn’t upload: ${esc(err?.message || 'try again')}</p>`);
+  } finally { $('xAddPhoto').disabled = false; }
+});
+
+// ---------- dialog + file saving ----------
+function openModal(title, bodyHtml, actions) {
+  $('mTitle').textContent = title;
+  $('mBody').innerHTML = bodyHtml;
+  $('mFoot').innerHTML = actions.map((a, k) => `<button class="btn ${a.primary ? 'primary' : ''}" data-a="${k}">${a.label}</button>`).join('');
+  $('mFoot').onclick = (e) => { const b = e.target.closest('button[data-a]'); if (b) actions[+b.dataset.a].run(b); };
+  $('modal').hidden = false;
+}
+const closeModal = () => { $('modal').hidden = true; $('mBody').innerHTML = ''; };
+$('mClose').addEventListener('click', closeModal);
+$('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modal').hidden) closeModal(); });
+async function saveFile(name, data, btn) {
+  const dl = await getDownloads();
+  try {
+    if (dl) await dl.save({ filename: name, data });
+    else {
+      const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+      const a = Object.assign(document.createElement('a'), { href: url, download: name });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+    if (btn) { const t = btn.textContent; btn.textContent = 'Saved'; setTimeout(() => (btn.textContent = t), 1800); }
+  } catch (err) {
+    if (err?.code !== 'declined' && btn) { btn.textContent = 'Couldn’t save here'; }
+  }
+}
+const stamp = () => fmtDay(today());
+
+$('xDrawing').addEventListener('click', async () => {
+  const i = extrasItem; if (!hasDrawing(i)) return;
+  const svg = buildingDrawing(i, world.nameOf);
+  const name = world.nameOf(i).replace(/[^\w\s.-]/g, '').trim().replace(/\s+/g, '-') || 'building';
+  openModal(`${world.nameOf(i)}: plan and section`, svg, [
+    { label: 'Download SVG', run: (b) => saveFile(`${name}-drawing.svg`, svg, b) },
+    { label: 'Download PNG', primary: true, run: async (b) => saveFile(`${name}-drawing.png`, await svgToPng(svg), b) },
+  ]);
+});
+$('expPlan').addEventListener('click', () => {
+  const hide = houseItems().map((h) => h.handle.airflow.points);
+  const canvas = renderSitePlan({ scene, world, ring: site.ring, hideDuring: hide, title: 'Site plan' });
+  openModal('Site plan', `<img src="${canvas.toDataURL('image/jpeg', 0.85)}" alt="Site plan">`, [
+    { label: 'Download PNG', run: (b) => canvas.toBlob((blob) => saveFile(`farm-site-plan-${stamp()}.png`, blob, b), 'image/png') },
+    { label: 'Download PDF', primary: true, run: async (b) => {
+      const { jsPDF } = await import('jspdf');
+      const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 420, 297);
+      saveFile(`farm-site-plan-${stamp()}.pdf`, pdf.output('blob'), b);
+    } },
+  ]);
+});
+$('expCsv').addEventListener('click', (e) => {
+  const planned = world.list().filter((i) => LISTED(i) && statusOf(i) !== 'existing' && statusOf(i) !== 'idea');
+  const rows = [['Material', 'Quantity', 'Unit', `Price (${settings.currency})`, 'Amount']]
+    .concat(bomTotals(planned).map((m) => [m.label, m.qty, m.unit, settings.prices[m.key] || '', settings.prices[m.key] ? Math.round(m.qty * settings.prices[m.key]) : '']));
+  const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+  saveFile(`farm-materials-${stamp()}.csv`, csv, e.currentTarget);
 });
 
 // ---------- layers by category + snapping ----------

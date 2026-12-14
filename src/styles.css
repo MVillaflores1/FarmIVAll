@@ -200,3 +200,41 @@ input[type=range] { width: 100%; height: 28px; accent-color: var(--brand); }
 #dragInfo .bad { color: #ff8a80; }
 #palList button em { float: right; font-style: normal; font-size: 11px; color: var(--mute); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
 .actions { top: 64px; }
+
+.seg.mini { margin: 0; padding: 2px; } .seg.mini button { min-height: 28px; padding: 0 10px; font-size: 12px; }
+.val.left { text-align: left; margin: 2px 0 0; }
+.small0 { font-size: 12px; margin: 0 0 8px; }
+.costline { margin: 0; font-weight: 600; } .costline span { color: var(--mute); font-weight: 500; font-size: 12px; }
+table.bom, table.mat { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+table.bom td, table.mat td, table.mat th { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+table.mat th { font-size: 11px; color: var(--mute); font-weight: 600; }
+table.bom td:nth-child(2), table.mat td.n { text-align: right; white-space: nowrap; }
+table.mat input { width: 82px; min-height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); padding: 0 6px; font-size: 12px; text-align: right; }
+table.mat tfoot td { font-weight: 700; border-bottom: 0; }
+.fold { margin-top: 8px; } .fold summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--brand-ink); padding: 6px 0; }
+#rates label { display: grid; grid-template-columns: 1fr 80px; gap: 8px; align-items: center; font-size: 12px; padding: 3px 0; }
+#rates input { min-height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); padding: 0 6px; font-size: 12px; text-align: right; }
+.rule { display: grid; grid-template-columns: 22px 1fr 64px 1fr 28px; gap: 6px; align-items: center; margin-bottom: 6px; font-size: 12px; }
+.rule select, .rule input { min-height: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); font-size: 12px; padding: 0 4px; width: 100%; }
+.rule button { border: 0; background: transparent; color: var(--mute); }
+#checks .chk-ok { color: var(--ok); font-weight: 600; margin: 0; }
+#checks button { display: block; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--red) 40%, var(--line)); background: color-mix(in srgb, var(--red) 7%, var(--panel)); font-size: 12px; }
+#checks button b { color: var(--red); }
+.gantt { font-size: 11px; }
+.gantt .scale { display: flex; justify-content: space-between; color: var(--mute); margin: 0 0 4px 96px; }
+.gantt .g { display: grid; grid-template-columns: 90px 1fr; gap: 6px; align-items: center; min-height: 26px; cursor: pointer; }
+.gantt .g span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gantt .track { position: relative; height: 14px; background: var(--panel-2); border-radius: 4px; }
+.gantt .bar { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--brand); opacity: .35; }
+.gantt .bar i { position: absolute; inset: 0 auto 0 0; background: var(--brand); border-radius: 4px; }
+.gantt .todayl { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--red); }
+.photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.photos a { display: block; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--panel-2); }
+.photos img { width: 100%; height: 100%; object-fit: cover; }
+.modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(10, 14, 16, .55); padding: 20px; }
+.modal .sheet { width: min(1100px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--panel); border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+.modal header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.modal header h2 { margin: 0; font-size: 16px; }
+.modal .mbody { overflow: auto; padding: 16px; background: #e9ece6; }
+.modal .mbody img, .modal .mbody svg { display: block; max-width: 100%; height: auto; margin: 0 auto; box-shadow: 0 2px 12px rgba(0,0,0,.15); background: #fff; }
+.modal footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }

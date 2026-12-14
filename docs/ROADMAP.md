@@ -26,13 +26,13 @@ Status key: `[x]` done · `[ ]` to do. Ordered by priority within each stage.
 
 ## Stage 2: Construction planning (from picture to build)
 
-- [ ] **Bill of materials per item**: posts, trusses, roof sheets, slats, hollow blocks, cement, wire, from each item's size, with your unit prices
-- [ ] **Costs from materials**: budget fills itself from the bill of materials; totals by zone, phase and category
-- [ ] **Construction schedule**: start and finish dates per item, dependencies (road before houses), a Gantt view, and the timeline slider by date
-- [ ] **Progress tracking**: percent complete and site photos pinned to each item
-- [ ] **Printable 2D site plan**: scale bar, north arrow, dimensions, labels and a legend, exported as PDF or PNG for builders and permits
-- [ ] **Building drawings**: floor plan and cross-section with dimensions for each building type
-- [ ] **Rules and setbacks**: configurable distances (from the boundary, between poultry and swine, from wells and houses) with red warnings
+- [x] **Bill of materials per item**: posts, trusses, roof sheets, slats, hollow blocks, cement, wire, from each item's size, with your unit prices
+- [x] **Costs from materials**: budget fills itself from the bill of materials; totals by zone, phase and category
+- [x] **Construction schedule**: start and finish dates per item, dependencies (road before houses), a Gantt view, and the timeline slider by date
+- [x] **Progress tracking**: percent complete and site photos pinned to each item
+- [x] **Printable 2D site plan**: scale bar, north arrow, dimensions, labels and a legend, exported as PDF or PNG for builders and permits
+- [x] **Building drawings**: floor plan and cross-section with dimensions for each building type
+- [x] **Rules and setbacks**: configurable distances (from the boundary, between poultry and swine, from wells and houses) with red warnings
 
 ## Stage 3: Site conditions (put things in the right place)
 
