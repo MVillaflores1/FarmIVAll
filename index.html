@@ -43,7 +43,11 @@
 
     <div class="card" id="editor">
       <h2>Edit the farm</h2>
-      <div class="tg"><button id="tEdit" aria-pressed="false">Edit farm</button></div>
+      <div class="tg">
+        <button id="tEdit" aria-pressed="false">Edit farm</button>
+        <button id="edSave" class="primary" title="Ctrl+S" disabled>Save</button>
+      </div>
+      <p id="edSaveStat" class="savestat">No changes yet</p>
       <div id="edTools" hidden>
         <div class="addrow">
           <label for="edAddType" class="sr">Item to add</label>
@@ -70,9 +74,10 @@
           <button id="edRedo" title="Ctrl+Shift+Z">Redo</button>
           <button id="edReset">Reset farm</button>
           <button id="edCopy">Copy layout</button>
+          <button id="edDownload" hidden>Download layout</button>
         </div>
         <textarea id="edOut" rows="4" hidden readonly aria-label="Layout to paste into src/data/layout.json"></textarea>
-        <p class="note">Outlines: blue selected, amber houses closer than the recommended gap, red overlapping or outside the boundary. Edits are kept in this browser; Copy layout gives JSON to paste into <code>src/data/layout.json</code> to make it the default.</p>
+        <p class="note">Outlines: blue selected, amber houses closer than the recommended gap, red overlapping or outside the boundary. Every edit is kept in this browser as a draft; <b>Save</b> stores the farm on claude.ai so it opens the same on any device. Copy or Download layout gives the JSON to put in <code>src/data/layout.json</code> to make it the repo default.</p>
       </div>
     </div>
 

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { TYPES, GROUPS } from '../catalog.js';
 import { POULTRY_ZONE, HOUSE } from '../config/poultry.js';
+import { writeDraft, save as saveLayout, getDownloads } from './storage.js';
 
-const KEY = 'farmivall-layout-v2';
 const SNAP = 0.5;
 const ROT = 15;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -24,20 +24,39 @@ function gap(a, b) {
   return gx === 0 && gz === 0 ? -1 : Math.hypot(gx, gz);
 }
 
-export function loadSaved() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(s) ? s : null; } catch (e) { return null; }
-}
-
 // Select, move, rotate, resize, duplicate, delete and add anything on the farm.
 export function createEditor({ camera, controls, dom, world, ring, ui, defaults, onChange, onSelect }) {
   const ray = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const ndc = new THREE.Vector2(), pt = new THREE.Vector3(), offset = new THREE.Vector3();
   let on = false, sel = null, drag = null, down = null;
+  let dirty = false, savedAt = 0, savedWhere = '', saving = false;
   const undo = [], redo = [];
 
   const snap = (v) => Math.round(v / SNAP) * SNAP;
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(world.serialize())); } catch (e) { /* storage unavailable */ } };
+  // Every edit is kept as a browser draft; the Save button stores it for good.
+  const save = () => { dirty = true; writeDraft(world.serialize(), true); status(); };
+  const time = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  function status(msg, cls) {
+    ui.saveStatus.className = 'savestat ' + (cls || (dirty ? 'warn' : 'ok'));
+    ui.saveStatus.textContent = msg || (dirty ? 'Unsaved changes'
+      : savedAt ? `Saved ${savedWhere === 'cloud' ? 'to your farm on claude.ai' : 'in this browser'} · ${time(savedAt)}` : 'No changes yet');
+    ui.save.disabled = saving || !dirty;
+  }
+  async function doSave() {
+    if (saving || !dirty) return;
+    saving = true;
+    status('Saving…', 'mute');
+    try {
+      const r = await saveLayout(world.serialize());
+      dirty = false; savedAt = r.savedAt; savedWhere = r.where;
+      saving = false;
+      status();
+    } catch (e) {
+      saving = false;
+      status('Couldn’t save just now. Your changes are still kept in this browser; try Save again.', 'bad');
+    }
+  }
   const checkpoint = () => { undo.push(JSON.stringify(world.serialize())); if (undo.length > 60) undo.shift(); redo.length = 0; syncUndo(); };
   const changed = () => { save(); refresh(); onChange(); };
   function syncUndo() { ui.undo.disabled = !undo.length; ui.redo.disabled = !redo.length; }
@@ -241,8 +260,22 @@ export function createEditor({ camera, controls, dom, world, ring, ui, defaults,
     checkpoint();
     sel = null;
     world.load(defaults());
-    try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+    save();
     refresh(); onChange(); panel();
+  });
+  ui.save.addEventListener('click', doSave);
+  getDownloads().then((dl) => {
+    if (!dl) return;
+    ui.download.hidden = false;
+    ui.download.addEventListener('click', async () => {
+      try {
+        await dl.save({ filename: 'farm-layout.json', data: JSON.stringify(world.serialize()) });
+        status('Layout file downloaded', 'ok');
+      } catch (e) {
+        if (e?.code !== 'declined') status('Couldn’t download the file here. Use Copy layout instead.', 'bad');
+      }
+      setTimeout(() => status(), 3000);
+    });
   });
   ui.copy.addEventListener('click', async () => {
     const txt = JSON.stringify(world.serialize());
@@ -270,8 +303,9 @@ export function createEditor({ camera, controls, dom, world, ring, ui, defaults,
   });
 
   window.addEventListener('keydown', (e) => {
-    if (!on || e.target.closest?.('input,textarea,select')) return;
     const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); doSave(); return; }
+    if (!on || e.target.closest?.('input,textarea,select')) return;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? ui.redo : ui.undo).click(); return; }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); ui.redo.click(); return; }
     if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); return; }
@@ -293,8 +327,12 @@ export function createEditor({ camera, controls, dom, world, ring, ui, defaults,
     },
     get on() { return on; },
     get selected() { return sel; },
+    get dirty() { return dirty; },
+    // Called after loading: where the layout came from and whether it has unsaved edits.
+    setSaved({ isDirty, at, where }) { dirty = isDirty; savedAt = at || 0; savedWhere = where || ''; status(); },
     refresh,
   };
   syncUndo();
+  status();
   return api;
 }

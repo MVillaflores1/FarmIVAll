@@ -9,7 +9,8 @@ import { buildSite } from './site/index.js';
 import { createWorld } from './world/items.js';
 import { defaultLayout } from './world/defaults.js';
 import { houseParts } from './zones/poultry/parts.js';
-import { createEditor, loadSaved } from './editor/editor.js';
+import { createEditor } from './editor/editor.js';
+import { readDraft, loadSaved } from './editor/storage.js';
 import savedLayout from './data/layout.json';
 
 const $ = (id) => document.getElementById(id);
@@ -36,8 +37,11 @@ controls.autoRotateSpeed = 0.5;
 // ---------- build the farm ----------
 const site = buildSite(scene);
 const world = createWorld(scene);
-// Layout priority: this browser's saved edits, then src/data/layout.json, then the config defaults.
-world.load(loadSaved() || (Array.isArray(savedLayout) ? savedLayout : null) || defaultLayout());
+// Start from this browser's draft, else src/data/layout.json, else the config defaults.
+// The layout saved on claude.ai is checked once the page is up (see below).
+const draft = readDraft();
+const startLayout = () => (Array.isArray(savedLayout) ? savedLayout : null) || defaultLayout();
+world.load(draft?.items || startLayout());
 const zoneCenter = V(ZONES.poultry.center[0], 0, ZONES.poultry.center[1]);
 
 const houseItems = () => world.list('broilerHouse');
@@ -195,6 +199,7 @@ const editor = createEditor({
   ui: {
     toggle: $('tEdit'), tools: $('edTools'), hint: $('edHint'), selected: $('edSel'), selType: $('edType'),
     name: $('edName'), dims: $('edDims'), readout: $('edReadout'), addType: $('edAddType'), add: $('edAdd'),
+    save: $('edSave'), saveStatus: $('edSaveStat'), download: $('edDownload'),
     rotL: $('edRotL'), rotR: $('edRotR'), rot90: $('edRot90'), dup: $('edDup'), del: $('edDel'), clearTrees: $('edTrees'),
     undo: $('edUndo'), redo: $('edRedo'), reset: $('edReset'), copy: $('edCopy'), out: $('edOut'),
   },
@@ -219,6 +224,17 @@ $('tEdit').addEventListener('click', () => {
 onDay();
 facts();
 showSet('farm');
+editor.setSaved({ isDirty: !!draft?.dirty, at: draft && !draft.dirty ? draft.at : 0, where: '' });
+
+// Use the layout saved on claude.ai unless this browser has newer unsaved edits.
+loadSaved().then((cloud) => {
+  if (!cloud) return;
+  if (draft?.dirty && draft.at > cloud.savedAt) { editor.setSaved({ isDirty: true, at: cloud.savedAt, where: 'cloud' }); return; }
+  world.load(cloud.items);
+  editor.setSaved({ isDirty: false, at: cloud.savedAt, where: 'cloud' });
+  editor.refresh();
+  syncHouses(); facts(); showSet(active);
+});
 
 // ---------- resize + loop ----------
 new ResizeObserver(() => {

@@ -76,3 +76,8 @@ dd.ok { color: #1d8a5a; } dd.warn { color: #b87800; } dd.bad { color: var(--red)
 @media (min-width: 901px) { aside { max-height: min(78vh, 760px); overflow-y: auto; padding-right: 4px; } }
 .editing #editor { order: -1; }
 .editing #parts { display: none; }
+
+.tg button.primary { background: var(--tarp); border-color: var(--tarp); color: #fff; min-width: 96px; }
+.tg button.primary:disabled { opacity: .45; }
+.savestat { font-size: 14px; margin: 8px 0 0; font-weight: 600; }
+.savestat.ok { color: #1d8a5a; } .savestat.warn { color: #b87800; } .savestat.bad { color: var(--red); } .savestat.mute { color: var(--mute); }

@@ -34,7 +34,7 @@ Turn on **Edit farm** in the side panel, then:
 
 Outside edit mode, tapping anything shows what it is.
 
-Edits are saved in your browser. **Copy layout** gives the whole farm as JSON. Paste it into `src/data/layout.json` and commit it, and that becomes the starting layout for everyone. Layout load order: browser edits, then `src/data/layout.json`, then the defaults built from `src/config/`.
+**Saving:** every edit is kept as a draft in your browser, and the panel shows **Unsaved changes** until you press **Save** (or `Ctrl+S`). On claude.ai, Save stores the layout with the artifact, so it opens the same on any device; run locally or elsewhere, Save keeps it in the browser. **Download layout** (on claude.ai) or **Copy layout** gives the whole farm as JSON. Paste it into `src/data/layout.json` and commit it, and that becomes the starting layout for everyone. Layout load order: browser edits, then `src/data/layout.json`, then the defaults built from `src/config/`.
 
 ### Adding a new kind of item
 
@@ -76,6 +76,7 @@ src/
   world/items.js           the live farm: items, trees (instanced), picking, footprints
   world/defaults.js        starting layout built from the config
   editor/editor.js         select, move, rotate, resize, add, delete, undo, checks
+  editor/storage.js        browser drafts, Save to claude.ai, download
   styles.css
   config/
     site.js                boundary, gate, road, zone placement
