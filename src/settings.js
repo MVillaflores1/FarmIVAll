@@ -42,6 +42,7 @@ export const settings = {
     storageDays: 2,                                          // days of water to keep in tanks
     fanW: 370, fanHours: 12, bulbW: 9, bulbHours: 12, pumpW: 750, pumpHours: 4, otherKwh: 2,
     panelW: 550, sunHours: 4.5, losses: 0.8, nightShare: 0.5, batteryDays: 1, dod: 0.8,
+    growDays: 45, cleanDays: 14, liveKg: 1.8, mortalityPct: 4, fcr: 1.65, feedBagKg: 50, stagger: 1,   // broiler production cycle
   },
   boundary: null,                               // surveyed boundary [[x, z], ...] replacing the traced one
   latitude: 13,                                 // for the sun; about right for the Philippines

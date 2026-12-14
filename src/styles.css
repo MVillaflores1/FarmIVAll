@@ -265,3 +265,14 @@ table.cmp th:first-child, table.cmp td:first-child { text-align: left; color: va
 
 .hint-touch { display: none; }
 @media (pointer: coarse) { .hint-mouse { display: none; } .hint-touch { display: inline; } }
+
+/* Production year chart */
+.cyclechart { margin: 10px 0 6px; }
+.cyclechart svg { width: 100%; height: auto; display: block; }
+.cyclechart .cgrid { stroke: var(--line); stroke-width: .5; }
+.cyclechart .cmon { font-size: 7px; fill: var(--muted); }
+.cyclechart .clab { font-size: 8px; fill: var(--ink); font-weight: 600; }
+.cyclechart rect.cgrow, .clegend i.cgrow { fill: #2e9e63; background: #2e9e63; }
+.cyclechart rect.cclean, .clegend i.cclean { fill: #b9c0c6; background: #b9c0c6; }
+.clegend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.clegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }

@@ -23,6 +23,7 @@ import { bom, bomTotals, itemCost, costSource, MAT, MATERIALS } from './plan/mat
 import { schedule, parseDay, fmtDay, addDays, niceDay, today } from './plan/schedule.js';
 import { checkRules, TARGETS } from './plan/rules.js';
 import { renderSitePlan, buildingDrawing, svgToPng } from './plan/exporter.js';
+import { production } from './plan/production.js';
 import { getDownloads, listScenarios, saveScenario, loadScenario, deleteScenario } from './editor/storage.js';
 import { createTerrain } from './site/terrain.js';
 import { sunPosition, sunVector, createWind } from './site/climate.js';
@@ -475,6 +476,7 @@ const editor = createEditor({
     if (typeof updateTerrain === 'function' && world.list('spotHeight').length) updateTerrain();
     renderLivestock();
     renderFlock();
+    renderCycle();
   },
   onSelect(item) {
     if (item?.type === 'broilerHouse') focus = item;
@@ -725,6 +727,55 @@ function renderLivestock() {
 }
 
 renderLivestock();
+
+// ---------- production year: cycles, birds sold, feed ----------
+const CYCLE_FIELDS = [['growDays', 'Days growing'], ['cleanDays', 'Days cleaning and resting'], ['liveKg', 'Live weight at sale (kg)'],
+  ['mortalityPct', 'Expected mortality (%)'], ['fcr', 'Feed per kg gained (FCR)'], ['feedBagKg', 'Feed bag size (kg)']];
+$('cycleIn').innerHTML = CYCLE_FIELDS.map(([k, l]) => `<label class="fld">${l}<input data-cy="${k}" inputmode="decimal"></label>`).join('');
+$('cycleIn').addEventListener('change', (e) => {
+  const k = e.target.dataset.cy; if (!k) return;
+  const v = parseFloat(e.target.value);
+  const ok = Number.isFinite(v) && v >= 0 && (k !== 'growDays' || v >= 1) && (k !== 'mortalityPct' || v < 100) && (k !== 'feedBagKg' || v > 0);
+  if (ok) settings.sizing[k] = v;
+  editor.touch(); renderCycle();
+});
+$('tStagger').addEventListener('click', (e) => {
+  settings.sizing.stagger = settings.sizing.stagger ? 0 : 1;
+  editor.touch(); renderCycle();
+});
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function renderCycle() {
+  const z = settings.sizing, fmtN = (n, d = 0) => n.toLocaleString(undefined, { maximumFractionDigits: d });
+  document.querySelectorAll('#cycleIn input').forEach((i) => (i.value = z[i.dataset.cy]));
+  $('tStagger').setAttribute('aria-pressed', String(!!z.stagger));
+  const houses = houseItems().filter((i) => statusOf(i) !== 'idea');
+  const n = houses.length;
+  const { cycle, perYear, feedCycle, bagsCycle, yearBirds, yearLive, yearFeed, gap } = production(z, FLOCK.heads, n);
+  $('cycleOut').innerHTML = n ? `<dt>Cycle length</dt><dd>${fmtN(cycle)} days · ${fmtN(perYear, 1)} flocks per house per year</dd>`
+    + `<dt>Chicks per placement</dt><dd>${fmtN(FLOCK.heads)} per house</dd>`
+    + `<dt>Birds sold per year</dt><dd>${fmtN(yearBirds)} (${fmtN(yearLive / 1000, 1)} t live)</dd>`
+    + `<dt>Feed per flock, one house</dt><dd>${fmtN(feedCycle / 1000, 1)} t · ${fmtN(bagsCycle)} bags</dd>`
+    + `<dt>Feed per year, all houses</dt><dd>${fmtN(yearFeed / 1000, 1)} t</dd>`
+    + (z.stagger && n > 1 ? `<dt>New flock placed</dt><dd>every ${fmtN(gap, 1)} days, rotating houses</dd>` : `<dt>Placement</dt><dd>all houses together, ${fmtN(perYear, 1)} times a year</dd>`)
+    : '<dt>Broiler houses</dt><dd>none on the plan</dd>';
+  // 12-month strip: one row per house, green while growing, grey while cleaning.
+  if (!n) { $('cycleChart').innerHTML = ''; return; }
+  const W = 300, rowH = 16, top = 16, lab = 46, days = 365, sx = (d) => lab + (d / days) * (W - lab);
+  let svg = `<svg viewBox="0 0 ${W} ${top + n * (rowH + 4) + 4}" role="img" aria-label="Year plan: growing and cleaning periods for each house">`;
+  MONTHS.forEach((m, k) => { const x = sx((k * days) / 12); svg += `<line x1="${x}" x2="${x}" y1="${top - 2}" y2="${top + n * (rowH + 4)}" class="cgrid"/><text x="${x + 2}" y="10" class="cmon">${m}</text>`; });
+  houses.forEach((h, k) => {
+    const y = top + k * (rowH + 4), off = gap * k;
+    svg += `<text x="0" y="${y + 12}" class="clab">${esc(world.nameOf(h)).slice(0, 9)}</text>`;
+    for (let t = off - cycle; t < days; t += cycle) {
+      const g0 = Math.max(0, t), g1 = Math.min(days, t + z.growDays), c1 = Math.min(days, t + cycle);
+      if (g1 > g0) svg += `<rect x="${sx(g0)}" y="${y}" width="${sx(g1) - sx(g0)}" height="${rowH}" rx="2" class="cgrow"/>`;
+      const c0 = Math.max(0, t + z.growDays);
+      if (c1 > c0) svg += `<rect x="${sx(c0)}" y="${y}" width="${sx(c1) - sx(c0)}" height="${rowH}" rx="2" class="cclean"/>`;
+    }
+  });
+  $('cycleChart').innerHTML = svg + '</svg><div class="clegend"><span><i class="cgrow"></i>Growing</span><span><i class="cclean"></i>Cleaning and rest</span></div>';
+}
+renderCycle();
 
 // ---------- flock records from the broiler app ----------
 const mortality = (f) => (f && f.alive + f.deaths > 0 ? (f.deaths / (f.alive + f.deaths)) * 100 : null);
