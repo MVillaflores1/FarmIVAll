@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HOUSE as H, D, LAYOUT as Y, POULTRY_ZONE as Z, HOUSE_Z, FLOCK } from '../../config/poultry.js';
+import { HOUSE as H, D, LAYOUT as Y, POULTRY_ZONE as Z, HOUSE_Z, HOUSE_POS, FLOCK } from '../../config/poultry.js';
 import { V, box } from '../../shared/helpers.js';
 import { M } from '../../shared/materials.js';
 import { FM, pad, road, building, fence } from '../../shared/build.js';
@@ -16,9 +16,10 @@ export function buildPoultryZone(scene, [cx, cz]) {
   scene.add(zone);
   zone.updateMatrixWorld(true);
 
-  const houses = HOUSE_Z.map((hz, i) => {
+  const houses = HOUSE_POS.map(([hx, hz, deg], i) => {
     const g = new THREE.Group();
-    g.position.set(0, 0, hz);
+    g.position.set(hx, 0, hz);
+    g.rotation.y = THREE.MathUtils.degToRad(deg);
     zone.add(g);
     g.updateMatrixWorld(true);
     const structure = buildStructure(g);
@@ -26,7 +27,19 @@ export function buildPoultryZone(scene, [cx, cz]) {
     const flock = buildFlock(g);
     const airflow = buildAirflow(g);
     box(g, [1.4, 0.05, 1.2], M.footbath, [D.hl + 1.2, 0.17, 0]);   // footbath at the door
-    return { group: g, structure, equipment, flock, airflow, name: `House ${i + 1}` };
+    // Invisible box for picking the house in the layout editor, and a footprint outline.
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(D.length + 2, H.ridge, D.run * 2), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.y = H.ridge / 2;
+    hit.userData.house = i;
+    g.add(hit);
+    const fx = D.length / 2 + 1, fz = D.run;
+    const outline = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints([V(-fx, 0.35, -fz), V(fx, 0.35, -fz), V(fx, 0.35, fz), V(-fx, 0.35, fz)]),
+      new THREE.LineBasicMaterial({ color: 0x1f6fd1 }),
+    );
+    outline.visible = false;
+    g.add(outline);
+    return { group: g, structure, equipment, flock, airflow, hit, outline, home: [hx, hz, deg], name: `House ${i + 1}` };
   });
 
   // Biosecurity fence with the gate gap on the east side.
@@ -93,7 +106,8 @@ export function buildPoultryZone(scene, [cx, cz]) {
     ['Broiler houses', W(0, H.ridge + 2, HOUSE_Z[0]), `${Z.houses} raised-floor houses of ${FLOCK.heads.toLocaleString()} heads each, ${(Z.houses * FLOCK.heads).toLocaleString()} birds per cycle, with ${Z.houseGap} m between houses for airflow.`],
   ];
 
+  // House markers are stored in house-local coordinates and follow the house if it is moved.
   const mid = Math.floor(houses.length / 2);
-  const midWorld = W(0, 0, HOUSE_Z[mid]);
-  return { zone, houses, parts, houseParts: houseParts(midWorld), midWorld, center: V(cx, 0, cz) };
+  const hp = houseParts(V(0, 0, 0)).map((p) => [...p, houses[mid].group]);
+  return { zone, houses, mid, parts, houseParts: hp, center: V(cx, 0, cz) };
 }

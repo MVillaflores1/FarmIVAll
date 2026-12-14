@@ -73,6 +73,9 @@ export const POULTRY_ZONE = {
   houses: 3,                 // identical houses, each sized for FLOCK.heads
   houseGap: 24,              // clear ground between houses (about 2× house width) for airflow
   fence: 50,                 // half-size of the square biosecurity fence around the zone
+  // Optional: exact house placements from the layout editor, [x, z, rotationDegrees]
+  // in metres from the zone center. Paste the editor's "Copy layout" output here.
+  housePositions: null,
 };
 
 // Positions are [x, z] in metres from the zone center. +X is east, -Z is north.
@@ -92,3 +95,6 @@ export const LAYOUT = {
 
 export const HOUSE_Z = Array.from({ length: POULTRY_ZONE.houses },
   (_, i) => (i - (POULTRY_ZONE.houses - 1) / 2) * (HOUSE.width + POULTRY_ZONE.houseGap));
+
+// Where each house sits: the saved layout if there is one, otherwise evenly spaced north to south.
+export const HOUSE_POS = POULTRY_ZONE.housePositions || HOUSE_Z.map((z) => [0, z, 0]);

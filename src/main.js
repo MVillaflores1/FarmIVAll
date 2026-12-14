@@ -8,12 +8,14 @@ import { buildSite } from './site/index.js';
 import { buildPoultryZone } from './zones/poultry/zone.js';
 import { buildSwineZone } from './zones/swine/index.js';
 import { buildCattleZone } from './zones/cattle/index.js';
+import { createLayoutEditor } from './editor/layout.js';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage');
 
 // ---------- renderer, camera, controls ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+// Logarithmic depth keeps thin ground layers (map, roads, pads) from flickering at farm scale.
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -62,6 +64,8 @@ $('facts').innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join(
 
 // ---------- hotspots ----------
 const tags = $('tags'), list = $('parts');
+// A marker's 4th entry, when present, is the object its position is relative to.
+const worldOf = (p, out) => (p[3] ? p[3].localToWorld(out.copy(p[1])) : out.copy(p[1]));
 let active = 'farm', tagEls = [], listEls = [];
 const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 function showSet(name) {
@@ -72,7 +76,7 @@ function showSet(name) {
   tagEls = [...tags.children];
   listEls = [...list.children];
   document.querySelectorAll('#sets button').forEach((b) => b.classList.toggle('on', b.dataset.s === name));
-  $('iT').textContent = { farm: 'Whole farm', poultry: 'Poultry zone', house: `${houses[Math.floor(houses.length / 2)].name}` }[name];
+  $('iT').textContent = { farm: 'Whole farm', poultry: 'Poultry zone', house: houses[poultry.mid].name }[name];
   $('iD').textContent = 'Tap a number on the model or pick one below.';
 }
 function pick(i, fly) {
@@ -82,7 +86,7 @@ function pick(i, fly) {
   $('iT').textContent = p[0];
   $('iD').textContent = p[2];
   if (fly) {
-    const t = p[1].clone();
+    const t = worldOf(p, new THREE.Vector3());
     const dist = active === 'house' ? 9 : active === 'poultry' ? 30 : 90;
     const d = camera.position.clone().sub(controls.target).normalize().multiplyScalar(dist);
     goTo(t.clone().add(d).setY(Math.max(1.4, t.y + dist * 0.35)), t);
@@ -97,32 +101,45 @@ let tween = null;
 function goTo(pos, target) {
   tween = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: target, k: 0 };
 }
-const c = poultry.center, h = poultry.midWorld;
+const c = poultry.center;
 const add = (v, x, y, z) => v.clone().add(V(x, y, z));
+const midG = () => houses[poultry.mid].group;
+const inHouse = (x, y, z) => midG().localToWorld(V(x, y, z));   // follows the house if it is moved or turned
 const views = {
-  farm: [V(80, 330, 470), V(0, 0, 10), false, 'farm'],
-  top: [V(0.1, 720, 0.1), V(0, 0, 0), false, 'farm'],
-  zone: [add(c, 95, 75, 115), add(c, 0, 0, 0), false, 'poultry'],
-  house: [add(h, 36, 16, 40), add(h, 0, 2, 0), false, 'house'],
-  aisle: [add(h, -D.hl + 1, 1.7, 0), add(h, 4, 1.2, 0), false, 'house'],
-  cut: [add(h, 16, 7, 13), add(h, -3, 2.2, 0), true, 'house'],
+  farm: () => [V(80, 330, 470), V(0, 0, 10), false, 'farm'],
+  top: () => [V(0.1, 720, 0.1), V(0, 0, 0), false, 'farm'],
+  zone: () => [add(c, 95, 75, 115), add(c, 0, 0, 0), false, 'poultry'],
+  house: () => [inHouse(36, 16, 40), inHouse(0, 2, 0), false, 'house'],
+  aisle: () => [inHouse(-D.hl + 1, 1.7, 0), inHouse(4, 1.2, 0), false, 'house'],
+  cut: () => [inHouse(16, 7, 13), inHouse(-3, 2.2, 0), true, 'house'],
 };
 const viewBtns = [...document.querySelectorAll('#views button')];
+const qTmp = new THREE.Quaternion();
+function setCut(onCut) {
+  // Cut the selected house across its middle and hide the others while cut.
+  if (onCut) {
+    midG().getWorldQuaternion(qTmp);
+    cutPlane.setFromNormalAndCoplanarPoint(V(-1, 0, 0).applyQuaternion(qTmp), midG().getWorldPosition(V(0, 0, 0)));
+  } else {
+    cutPlane.set(V(-1, 0, 0), 1e5);
+  }
+  houses.forEach((x, i) => (x.group.visible = !onCut || i === poultry.mid));
+}
 function view(name) {
-  const [pos, target, cutaway, set] = views[name];
+  const [pos, target, cutaway, set] = views[name]();
   viewBtns.forEach((b) => b.classList.toggle('on', b.dataset.v === name));
-  cutPlane.constant = cutaway ? h.x : 1e5;
+  setCut(cutaway);
   showSet(set);
   goTo(pos, target);
 }
 viewBtns.forEach((b) => b.addEventListener('click', () => view(b.dataset.v)));
-camera.position.copy(views.farm[0]);
-controls.target.copy(views.farm[1]);
-cutPlane.constant = 1e5;
+camera.position.copy(views.farm()[0]);
+controls.target.copy(views.farm()[1]);
+setCut(false);
 showSet('farm');
 
 // ---------- controls ----------
-const state = { air: true, lit: true, roof: true, sat: true, spin: false, cur: 0, curTarget: 0 };
+const state = { air: true, lit: true, roof: true, sat: true, spin: false, edit: false, cur: 0, curTarget: 0 };
 function toggle(id, key, fn) {
   const b = $(id);
   b.addEventListener('click', () => {
@@ -137,6 +154,22 @@ toggle('tLit', 'lit', (on) => each((x) => x.equipment.setLights(on)));
 toggle('tRoof', 'roof', (on) => each((x) => (x.structure.roof.visible = on)));
 toggle('tSat', 'sat', (on) => site.setSatellite(on));
 toggle('tSpin', 'spin', (on) => (controls.autoRotate = on));
+
+// ---------- layout editor ----------
+const editor = createLayoutEditor({
+  camera, controls, dom: renderer.domElement, zone: poultry.zone, houses, ring: site.ring,
+  ui: {
+    status: $('edStatus'), readout: $('edReadout'), tools: $('edTools'), out: $('edOut'),
+    rotL: $('edRotL'), rotR: $('edRotR'), rot90: $('edRot90'), reset: $('edReset'), copy: $('edCopy'),
+  },
+  onChange: () => {},
+});
+toggle('tEdit', 'edit', (on) => {
+  editor.setOn(on);
+  tags.hidden = on;                       // markers would get in the way of dragging
+  if (on) { setCut(false); viewBtns.forEach((b) => b.classList.remove('on')); goTo(add(c, 20, 150, 95), add(c, 0, 0, 0)); }
+});
+editor.setOn(false);
 site.setSatellite(true);
 
 const day = $('day');
@@ -189,13 +222,20 @@ function loop() {
     });
   }
   controls.update();
+  // Tight near/far planes for the current zoom keep depth precision where the camera is looking.
+  const dist = camera.position.distanceTo(controls.target);
+  const nearZ = THREE.MathUtils.clamp(dist * 0.002, 0.05, 4);
+  if (Math.abs(nearZ - camera.near) > nearZ * 0.2) { camera.near = nearZ; camera.far = dist * 8 + 1500; camera.updateProjectionMatrix(); }
   site.followSun(controls.target);
   renderer.render(scene, camera);
 
   const w = stage.clientWidth, hh = stage.clientHeight;
+  const cutOn = cutPlane.constant < 1e4;
   sets[active].forEach((p, i) => {
-    tmp.copy(p[1]).project(camera);
-    const hide = tmp.z > 1 || Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05 || (cutPlane.constant < 1e4 && p[1].x > cutPlane.constant + 0.5);
+    worldOf(p, tmp);
+    const cutAway = cutOn && cutPlane.distanceToPoint(tmp) < -0.5;
+    tmp.project(camera);
+    const hide = tmp.z > 1 || Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05 || cutAway;
     tagEls[i].style.display = hide ? 'none' : 'block';
     if (!hide) tagEls[i].style.transform = `translate(${(tmp.x * 0.5 + 0.5) * w}px,${(-tmp.y * 0.5 + 0.5) * hh}px)`;
   });

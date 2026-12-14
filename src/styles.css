@@ -56,3 +56,8 @@ dd { margin: 0; font-weight: 600; }
 .seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--line); margin-bottom: 12px; }
 .seg button { flex: 1; min-height: 40px; border: 0; border-radius: 9px; background: transparent; font-weight: 600; cursor: pointer; font-size: 14px; }
 .seg button.on { background: var(--card); color: var(--tarp); }
+
+#editor dl { margin: 10px 0; }
+dd.ok { color: #1d8a5a; } dd.warn { color: #b87800; } dd.bad { color: var(--red); }
+#edOut { width: 100%; margin-top: 10px; font: 13px/1.4 ui-monospace, monospace; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; padding: 8px; }
+[hidden] { display: none !important; }

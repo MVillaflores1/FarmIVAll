@@ -15,7 +15,13 @@ export function buildSite(scene) {
   scene.add(sun, sun.target);
   // Keep the shadow box centered on what the camera is looking at.
   const sunOffset = V(-60, 90, 45);
-  const followSun = (target) => { sun.position.copy(target).add(sunOffset); sun.target.position.copy(target); };
+  // Snap to whole shadow-map texels so shadow edges don't crawl as the camera moves.
+  const texel = 180 / 4096, snapped = new THREE.Vector3();
+  const followSun = (target) => {
+    snapped.set(Math.round(target.x / texel) * texel, 0, Math.round(target.z / texel) * texel);
+    sun.position.copy(snapped).add(sunOffset);
+    sun.target.position.copy(snapped);
+  };
 
   const s = SITE.metersPerPx;
   const outside = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), fmat(0x6f9442, { roughness: 1 }));
@@ -96,6 +102,7 @@ export function buildSite(scene) {
     ['Tree crops', V(...xz(px([600, 560]), 6)), 'Trees placed where the satellite image shows tree crowns, including the planted rows in the southern part. Trees inside the poultry zone footprint are left out (they would need clearing).'],
   ];
   return {
+    ring,
     followSun,
     parts,
     setSatellite(on) { satWanted = on; sat.visible = on && satReady; land.visible = !(on && satReady); },

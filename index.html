@@ -42,6 +42,24 @@
       <div id="parts"></div>
     </div>
 
+    <div class="card" id="editor">
+      <h2>Layout editor</h2>
+      <div class="tg"><button id="tEdit" aria-pressed="false">Move houses</button></div>
+      <p class="note" id="edStatus">Turn on editing to move houses.</p>
+      <div id="edTools" hidden>
+        <dl id="edReadout"></dl>
+        <div class="tg">
+          <button id="edRotL" title="Rotate left (R)">⟲ 15°</button>
+          <button id="edRotR" title="Rotate right (Shift+R)">⟳ 15°</button>
+          <button id="edRot90">Turn 90°</button>
+          <button id="edReset">Reset</button>
+          <button id="edCopy">Copy layout</button>
+        </div>
+        <textarea id="edOut" rows="6" hidden readonly aria-label="Layout to paste into src/config/poultry.js"></textarea>
+        <p class="note">Outline colors: blue selected, amber closer than the recommended gap, red overlapping or outside the boundary. Your layout is kept in this browser. Copy layout gives the lines to paste into <code>housePositions</code> in <code>src/config/poultry.js</code>.</p>
+      </div>
+    </div>
+
     <div class="card">
       <h2>Broiler houses</h2>
       <div class="row"><label for="day">Day of cycle</label><span class="val" id="dayV">Day 22</span></div>

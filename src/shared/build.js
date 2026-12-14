@@ -25,6 +25,9 @@ export const FM = {
   compost: fmat(0x5e4630, { roughness: 1 }),
 };
 
+// Flat ground overlays draw on top of the map without fighting it for depth.
+[FM.gravel, FM.concrete, FM.dip, FM.compost].forEach((m) => Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+
 const shadow = (m) => { m.castShadow = m.receiveShadow = true; return m; };
 
 // Flat pad on the ground: roads, parking, yards.
@@ -37,7 +40,7 @@ export function pad(parent, x, z, w, d, material, y = 0.04) {
 }
 
 // Road strip between two [x, z] points.
-export function road(parent, a, b, width, material, y = 0.05) {
+export function road(parent, a, b, width, material, y = 0.07) {
   const m = beam(parent, V(a[0], y, a[1]), V(b[0], y, b[1]), width, 0.06, material);
   m.castShadow = false;
   return m;

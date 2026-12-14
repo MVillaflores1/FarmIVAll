@@ -17,6 +17,18 @@ Fly from the whole property down into a single broiler house, walk its aisle, cu
 
 The boundary corners were traced in pixels from a 1143 × 706 satellite screenshot. The scale (**0.66 m per pixel**) comes from setting the boundary's area equal to 22 acres. Everything else (houses, roads, buildings) is placed in real metres on top of that.
 
+## Moving houses (layout editor)
+
+Turn on **Move houses** in the side panel, then:
+
+- **Tap a house** to select it and **drag** it across the ground (snaps to 0.5 m)
+- **Rotate** in 15° steps (buttons, or `R` / `Shift+R`) or turn 90°
+- Outlines show at a glance: blue = selected, amber = closer than the recommended gap to another house, red = overlapping or outside the farm boundary
+- The panel reads out position, rotation, whether the house is inside the boundary and the clear gap to the nearest house
+- The layout is kept in your browser. **Copy layout** gives `housePositions` lines to paste into `src/config/poultry.js` so the layout becomes the default for everyone.
+
+Roads, pipes and the zone fence don't follow a moved house yet.
+
 ## Changing things
 
 All settings are in `src/config/`:
@@ -49,6 +61,7 @@ The build uses relative paths, so `dist/` can be hosted on GitHub Pages or any s
 index.html                 page shell and control panel
 src/
   main.js                  renderer, camera views, marker sets, UI, render loop
+  editor/layout.js         drag/rotate houses, boundary and spacing checks
   styles.css
   config/
     site.js                boundary, gate, road, zone placement
