@@ -60,3 +60,13 @@ Status key: `[x]` done · `[ ]` to do. Ordered by priority within each stage.
 - [x] **Onboarding**: quick-start and keyboard-shortcut sheet (? button), shown on first visit
 - [x] **Quality**: unit tests (`npm test`) for schedule, settings, materials and KML; CI runs tests and build on every push
 - [x] **Hosting**: optional GitHub Pages workflow (manual run; Pages sites are public). The private claude.ai artifact stays the main copy
+
+## Stage 6: Polish and production planning
+
+- [x] **Phone layout**: the farm and plan views fit the whole boundary on any screen; the catalog folds away in Edit; touch wording for the edit hint
+- [x] **Accessibility**: automated WCAG 2 AA check (axe) is clean on every tab; rule dropdowns labelled; status colors darkened for contrast
+- [x] **Production year**: flocks per house per year, birds sold, live weight, feed per flock and per year, staggered placement calendar (Livestock tab)
+- [ ] **Your numbers**: real costs, pig pens and head counts, cattle corral size and herd
+- [ ] **Feed storage check**: compare feed per placement with the feed store's size
+- [ ] **Cash flow**: once prices are entered, money in and out across the production year
+

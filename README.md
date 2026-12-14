@@ -60,6 +60,8 @@ Every item carries project fields you set in the editor: **status** (Existing, U
 
 **Flock records** (Livestock tab): import a CSV from the broiler app with one row per house, `house,day,alive,deaths,weight_kg`. The house column can be the house name (House 1) or its number. Choose *Color by: Flock* in the Plan tab to color houses by mortality (under 3%, 3–6%, over 6%).
 
+**Production year** (Livestock tab): set days growing, days cleaning, sale weight, mortality and feed conversion to see flocks per year, birds sold, feed per flock (tonnes and bags) and a 12-month calendar of each house, staggered or placed together. These are planning assumptions; change them to match your own flocks.
+
 **Units and currency** live in the Layers tab. The **?** button in the top bar opens the quick start and keyboard shortcuts.
 
 The **Measure** tool (in the view bar) measures distances by tapping points on the ground, and the area in m², hectares and acres once you have three or more points.
@@ -127,4 +129,4 @@ src/
 
 ## Next steps
 
-See `docs/ROADMAP.md`. Stages 1–5 are in place; pig pens and the cattle corral are ready to be filled in with real numbers.
+See `docs/ROADMAP.md`. Stages 1–6 are in place; pig pens and the cattle corral are ready to be filled in with real numbers.
