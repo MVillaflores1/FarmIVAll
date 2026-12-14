@@ -33,7 +33,7 @@
 
 <div class="workspace">
   <aside class="palette" id="palette" aria-label="Add to farm">
-    <div class="panel-head"><h2>Add to farm</h2><p>Click an item to place it at the center of the view.</p></div>
+    <div class="panel-head"><button class="paltoggle" id="palToggle" aria-controls="palette" aria-expanded="true"><h2>Add to farm</h2><i data-lucide="chevron-down"></i></button><p>Click an item to place it at the center of the view.</p></div>
     <button class="btn wide" id="zDraw2"><i data-lucide="pentagon"></i>Draw a zone</button>
     <label class="search"><i data-lucide="search"></i><input id="palSearch" type="search" placeholder="Search items" aria-label="Search items"></label>
     <div id="palList"></div>
@@ -79,7 +79,7 @@
       <button id="zFinish" class="ok">Finish</button><button id="zCancel">Cancel</button>
     </div>
     <div id="legend"></div>
-    <div class="hintbar edit-only" id="editHint"><i data-lucide="mouse-pointer-2"></i>Click to select · drag empty ground to box-select · Shift adds · right-drag turns the camera · scroll zooms</div>
+    <div class="hintbar edit-only" id="editHint"><i data-lucide="mouse-pointer-2"></i><span class="hint-mouse">Click to select · drag empty ground to box-select · Shift adds · right-drag turns the camera · scroll zooms</span><span class="hint-touch">Tap to select · drag to move · two fingers zoom and turn</span></div>
   </main>
 
   <aside class="inspector" aria-label="Inspector">

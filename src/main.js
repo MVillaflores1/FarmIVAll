@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   createIcons, Eye, Pencil, Undo2, Redo2, Save, Search, Map as MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
   RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
-  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown, FileUp, MapPin, CopyPlus, CircleHelp,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown, FileUp, MapPin, CopyPlus, CircleHelp, ChevronDown,
 } from 'lucide';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './styles.css';
@@ -139,8 +139,24 @@ const add = (v, x, y, z) => v.clone().add(V(x, y, z));
 const inHouse = (x, y, z) => focusHouse().group.localToWorld(V(x, y, z));   // follows the house wherever it is
 const views = {
   // Narrow (phone) screens need the camera further back to fit the whole farm.
-  farm: () => { const k = camera.aspect < 1 ? 1.15 / camera.aspect : 1; return [V(80 * k, 330 * k, 470 * k), V(0, 0, 10), false, 'farm']; },
-  top: () => [V(0, 720, 0.01), V(0, 0, 0), false, 'farm'],   // north up
+  // Fit the whole boundary on screen, whatever the screen's shape.
+  farm: () => {
+    const r = site.ring, xs = r.map((p) => p[0]), zs = r.map((p) => p[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const rad = Math.max(...r.map((p) => Math.hypot(p[0] - cx, p[1] - cz)));
+    const vf = THREE.MathUtils.degToRad(camera.fov) / 2, hf = Math.atan(Math.tan(vf) * camera.aspect);
+    const dist = (rad / Math.sin(Math.min(vf, hf))) * (camera.aspect < 1 ? 0.8 : 0.7);
+    const dir = V(80, 330, 470).normalize();
+    return [V(cx, 0, cz).addScaledVector(dir, dist), V(cx, 0, cz), false, 'farm'];
+  },
+  top: () => {                                                // north up, fitted to the boundary
+    const r = site.ring, xs = r.map((p) => p[0]), zs = r.map((p) => p[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const w = Math.max(...xs) - Math.min(...xs), d = Math.max(...zs) - Math.min(...zs);
+    const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    const h = Math.max(d / 2 / t, w / 2 / (t * camera.aspect)) * 1.08;
+    return [V(cx, h, cz + 0.01), V(cx, 0, cz), false, 'farm'];
+  },
   house: () => [inHouse(36, 16, 40), inHouse(0, 2, 0), false, 'house'],
   aisle: () => [inHouse(-D.hl + 1, 1.7, 0), inHouse(4, 1.2, 0), false, 'house'],
   cut: () => [inHouse(16, 7, 13), inHouse(-3, 2.2, 0), true, 'house'],
@@ -509,7 +525,7 @@ $('palSearch').addEventListener('input', (e) => renderPalette(e.target.value));
 const ICONS = {
   Eye, Pencil, Undo2, Redo2, Save, Search, Map: MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
   RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
-  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown, FileUp, MapPin, CopyPlus, CircleHelp,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown, FileUp, MapPin, CopyPlus, CircleHelp, ChevronDown,
 };
 function icons() { createIcons({ icons: ICONS }); }
 renderPalette();
@@ -743,6 +759,14 @@ $('flockFile').addEventListener('change', async (e) => {
   $('flockTable').insertAdjacentHTML('afterbegin', `<p class="muted small0">${n ? `Updated ${n} house${n > 1 ? 's' : ''}.` : 'No rows matched a house. Use the house name (e.g. House 1) or its number in the first column.'}</p>`);
 });
 renderFlock();
+
+// ---------- phone: fold the catalog away so the map stays visible ----------
+const palette = $('palette'), palToggle = $('palToggle');
+const phone = matchMedia('(max-width: 900px)');
+function foldPalette(fold) { palette.classList.toggle('folded', fold); palToggle.setAttribute('aria-expanded', String(!fold)); }
+palToggle.addEventListener('click', () => foldPalette(!palette.classList.contains('folded')));
+foldPalette(phone.matches);
+phone.addEventListener('change', (e) => foldPalette(e.matches));
 
 // ---------- plans (scenarios) ----------
 function stats() {

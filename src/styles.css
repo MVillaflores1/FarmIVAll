@@ -171,7 +171,7 @@ input[type=range] { width: 100%; height: 28px; accent-color: var(--brand); }
   .inspector { border-left: 0; }
   .toolbar button span { display: none; }
   .views { max-width: calc(100% - 70px); }
-  .hintbar { display: none !important; }
+  body.editing .hintbar { top: 12px; bottom: auto; right: 72px; left: 12px; border-radius: 12px; }
   body.editing .views { bottom: 12px; }
 }
 
@@ -250,3 +250,18 @@ table.cmp th, table.cmp td { padding: 5px 4px; border-bottom: 1px solid var(--li
 table.cmp th:first-child, table.cmp td:first-child { text-align: left; color: var(--mute); }
 .help h3 { margin: 18px 0 6px; font-size: 15px; } .help ol { margin: 0; padding-left: 20px; line-height: 1.7; }
 .help table { border-collapse: collapse; font-size: 13px; } .help td { padding: 4px 12px 4px 0; } .help kbd { font: 12px ui-monospace, monospace; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); }
+
+/* Catalog header doubles as a fold button on phones */
+.paltoggle { all: unset; display: flex; align-items: center; justify-content: space-between; width: 100%; cursor: default; }
+.paltoggle svg { display: none; width: 18px; height: 18px; transition: transform .15s; }
+@media (max-width: 900px) {
+  .paltoggle { cursor: pointer; }
+  .paltoggle:focus-visible { outline: 2px solid var(--accent, #1f6f4a); outline-offset: 2px; border-radius: 4px; }
+  .paltoggle svg { display: block; }
+  .palette.folded .paltoggle svg { transform: rotate(-90deg); }
+  .palette.folded > :not(.panel-head), .palette.folded .panel-head p { display: none; }
+  .palette.folded .panel-head { padding-bottom: 0; }
+}
+
+.hint-touch { display: none; }
+@media (pointer: coarse) { .hint-mouse { display: none; } .hint-touch { display: inline; } }
