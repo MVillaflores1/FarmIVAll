@@ -8,27 +8,27 @@ export function defaultLayout() {
   const [cx, cz] = ZONES.poultry.center;
   // Everything in the poultry zone starts as a Phase 1 plan.
   const at = (type, x, z, extra = {}) => out.push({ type, x: cx + x, z: cz + z, status: 'planned', phase: 1, ...extra });
-  // A straight piece between two zone-local points (roads, pipes, fences).
-  const run = (type, a, b, dims = {}) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    at(type, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { ry: Math.round(Math.atan2(-dz, dx) * 1800 / Math.PI) / 10, dims: { ...dims, length: +Math.hypot(dx, dz).toFixed(1) } });
+  // A drawn line (road, pipe, fence) through farm-space points, stored around its own center.
+  const line = (type, pts, extra = {}) => {
+    const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+    const mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const { dims, ...rest } = extra;
+    out.push({ type, x: +mx.toFixed(2), z: +mz.toFixed(2), status: 'planned', phase: 1, ...rest,
+      dims: { ...dims, points: pts.map(([x, z]) => [+(x - mx).toFixed(2), +(z - mz).toFixed(2)]) } });
   };
+  const Zp = (pts) => pts.map(([x, z]) => [cx + x, cz + z]);   // zone-local to farm space
 
   // Poultry zone.
   HOUSE_POS.forEach(([x, z, ry], i) => at('broilerHouse', x, z, { ry, name: `House ${i + 1}` }));
   const f = Z.fence, g = Y.gate;
-  run('fenceRun', [-f, -f], [f, -f]);
-  run('fenceRun', [-f, f], [f, f]);
-  run('fenceRun', [-f, -f], [-f, f]);
-  run('fenceRun', [f, 4], [f, f]);
-  run('fenceRun', [f, -f], [f, -4]);
+  line('fencePath', Zp([[f, 4], [f, f], [-f, f], [-f, -f], [f, -f], [f, -4]]), { name: 'Poultry fence' });
   at('gatePosts', g[0], g[1], { name: 'Poultry gate' });
   at('vehicleDip', g[0] - 4, 0);
   const zs = HOUSE_POS.map((p) => p[1]);
   const zMin = Math.min(...zs) - 8, zMax = Math.max(...zs) + 8;
-  run('roadSegment', [g[0] + 2, 0], [Y.spineX, 0], { width: 5 });
-  run('roadSegment', [Y.spineX, zMin], [Y.spineX, zMax], { width: 5 });
-  HOUSE_POS.forEach(([x, z]) => run('roadSegment', [x + D.hl + 0.5, z], [Y.spineX, z], { width: 3 }));
+  line('roadPath', Zp([[g[0] + 2, 0], [Y.spineX, 0]]), { dims: { width: 5 }, name: 'Entry road' });
+  line('roadPath', Zp([[Y.spineX, zMin], [Y.spineX, zMax]]), { dims: { width: 5 }, name: 'Service road' });
+  HOUSE_POS.forEach(([x, z], i) => line('roadPath', Zp([[x + D.hl + 0.5, z], [Y.spineX, z]]), { dims: { width: 3 }, name: `House ${i + 1} driveway` }));
   at('guardhouse', ...Y.guardhouse);
   at('gravelPad', ...Y.parking, { name: 'Parking' });
   at('feedStore', ...Y.feedStore);
@@ -40,9 +40,8 @@ export function defaultLayout() {
   at('batteryRoom', ...Y.battery);
   at('generator', ...Y.generator);
   const pipeX = Y.spineX + 3.2, [tx, tz] = Y.tank;
-  run('pipeRun', [tx, tz], [pipeX, tz]);
-  run('pipeRun', [pipeX, zMin + 4], [pipeX, tz]);
-  HOUSE_POS.forEach(([x, z]) => run('pipeRun', [x + D.hl + 0.3, z + D.bedCenter], [pipeX, z + D.bedCenter]));
+  line('pipePath', Zp([[tx, tz], [pipeX, tz], [pipeX, zMin + 4]]), { name: 'Main water line' });
+  HOUSE_POS.forEach(([x, z], i) => line('pipePath', Zp([[x + D.hl + 0.3, z + D.bedCenter], [pipeX, z + D.bedCenter]]), { name: `House ${i + 1} water line` }));
 
   // Existing buildings (swine) and the planned corral (cattle), in farm coordinates.
   ZONES.swine.buildings.forEach((b, i) => out.push({
@@ -51,12 +50,7 @@ export function defaultLayout() {
   const yard = ZONES.swine.buildings[0].at;
   out.push({ type: 'gravelPad', x: yard[0] + 10, z: yard[1] - 6, dims: { w: 70, d: 30 }, name: 'Farmyard', status: 'existing' });
   // Farm road from the main gate.
-  const road = SITE.roadPx.map(px);
-  for (let i = 0; i < road.length - 1; i++) {
-    const [a, b] = [road[i], road[i + 1]];
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    out.push({ type: 'roadSegment', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, ry: Math.round(Math.atan2(-dz, dx) * 1800 / Math.PI) / 10, dims: { length: +(Math.hypot(dx, dz) + 3).toFixed(1), width: 4 }, name: 'Farm road', status: 'planned', phase: 1 });
-  }
+  line('roadPath', SITE.roadPx.map(px), { dims: { width: 4 }, name: 'Farm road' });
 
   // Trees detected from the satellite image.
   trees.forEach(([x, z, size]) => out.push({ type: 'tree', x, z, dims: { size } }));

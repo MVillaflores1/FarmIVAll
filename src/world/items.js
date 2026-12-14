@@ -32,6 +32,7 @@ function createTreePool(scene, capacity) {
   }
   return {
     crown,
+    trunk,
     add(item) { const i = free.pop(); if (i === undefined) return -1; owner[i] = item.id; set(i, item); return i; },
     set(i, item) { if (i >= 0) set(i, item); },
     remove(i) { if (i < 0) return; owner[i] = null; park(i); crown.setColorAt(i, base(i)); crown.instanceColor.needsUpdate = true; free.push(i); dirty(); },
@@ -62,13 +63,13 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     item.handle = T.build(g, item.dims, item) || null;
     const [fw, fd] = T.footprint(item.dims);
     const [ox, oz] = T.center ? T.center(item.dims) : [0, 0];
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(fw, T.height, fd), new THREE.MeshBasicMaterial({ visible: false }));
-    hit.position.set(ox, T.height / 2, oz);
+    const hit = new THREE.Mesh(T.hitGeometry ? T.hitGeometry(item.dims) : new THREE.BoxGeometry(fw, T.height, fd), new THREE.MeshBasicMaterial({ visible: false }));
+    if (!T.hitGeometry) hit.position.set(ox, T.height / 2, oz);
     hit.userData.itemId = item.id;
     g.add(hit);
     const fx = fw / 2, fz = fd / 2;
     const ring = T.outlinePts ? T.outlinePts(item.dims) : [[-fx, -fz], [fx, -fz], [fx, fz], [-fx, fz]];
-    const outline = new THREE.LineLoop(
+    const outline = new (T.openOutline ? THREE.Line : THREE.LineLoop)(
       new THREE.BufferGeometry().setFromPoints(ring.map(([x, z]) => new THREE.Vector3(x, 0.38, z))),
       new THREE.LineBasicMaterial({ color: 0xffffff }),
     );
@@ -118,7 +119,7 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     clear() { [...items.keys()].forEach(api.remove); nextId = 1; },
     load(list) { api.clear(); list.forEach((d) => api.add(d)); },
     serialize() {
-      return [...items.values()].map(({ id, type, x, z, ry, dims, name, status, phase, cost, notes, color }) => {
+      return [...items.values()].map(({ id, type, x, z, ry, dims, name, status, phase, cost, notes, color, locked, gid, wallColor, roofColor, ...extra }) => {
         const o = { id, type, x: +x.toFixed(2), z: +z.toFixed(2) };
         if (ry) o.ry = +(+ry).toFixed(1);
         if (dims && Object.keys(dims).length) o.dims = dims;
@@ -128,6 +129,12 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
         if (cost) o.cost = cost;
         if (notes) o.notes = notes;
         if (color) o.color = color;
+        if (locked) o.locked = true;
+        if (gid) o.gid = gid;
+        if (wallColor) o.wallColor = wallColor;
+        if (roofColor) o.roofColor = roofColor;
+        // Plan, schedule and other per-item fields added by later features.
+        ['start', 'days', 'after', 'progress', 'photos', 'design', 'heads'].forEach((k) => { if (extra[k] != null && extra[k] !== '') o[k] = extra[k]; });
         return o;
       });
     },
@@ -151,6 +158,7 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
       return local.map(([x, z]) => [item.x + x * c + z * s, item.z - x * s + z * c]);
     },
     nameOf: (item) => item.name || TYPES[item.type].label,
+    setTreesVisible(v) { pool.crown.visible = v; pool.trunk.visible = v; },
     // Selection look for trees (other items use their outline).
     highlight(item, on) { if (TYPES[item.type].pooled) pool.highlight(item.slot, on); },
     // Color an item's plan block, or hide it with null.

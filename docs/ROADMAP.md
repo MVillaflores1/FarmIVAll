@@ -16,13 +16,13 @@ Status key: `[x]` done · `[ ]` to do. Ordered by priority within each stage.
 
 ## Stage 1: Precise editing (make the plan trustworthy)
 
-- [ ] **Connected roads, pipes and fences**: draw them as lines with draggable bends that stay joined, instead of separate pieces
-- [ ] **Snapping and alignment**: grid snap on/off, snap to other items' edges and to zone edges, alignment guides while dragging
-- [ ] **Type exact numbers**: position, rotation, length, width and height boxes for the selected item
-- [ ] **Lock and group**: lock items so they can't be moved by accident; group items (e.g. "House 1 + its road + pipe") to move together
-- [ ] **Distance labels while dragging**: live distance to the nearest building, boundary and road
-- [ ] **Item appearance**: roof color, wall material and height per item; a "custom building" type of any size and shape
-- [ ] **Layers by category**: show or hide poultry, swine, cattle, utilities, roads, trees, zones independently
+- [x] **Connected roads, pipes and fences**: draw them as lines with draggable bends that stay joined, instead of separate pieces
+- [x] **Snapping and alignment**: grid snap on/off, snap to other items' edges and to zone edges, alignment guides while dragging
+- [x] **Type exact numbers**: position, rotation, length, width and height boxes for the selected item
+- [x] **Lock and group**: lock items so they can't be moved by accident; group items (e.g. "House 1 + its road + pipe") to move together
+- [x] **Distance labels while dragging**: live distance to the nearest building, boundary and road
+- [x] **Item appearance**: roof color, wall material and height per item; a "custom building" type of any size and shape
+- [x] **Layers by category**: show or hide poultry, swine, cattle, utilities, roads, trees, zones independently
 
 ## Stage 2: Construction planning (from picture to build)
 

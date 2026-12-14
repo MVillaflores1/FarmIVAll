@@ -6,6 +6,8 @@ import { writeDraft, save as saveLayout, getDownloads } from './storage.js';
 
 const SNAP = 0.5;
 const ROT = 15;
+const WALLS = ['#e9e4d8', '#b8b4aa', '#f3efe6', '#c96f4a', '#8a9a7b', '#6b7b8c'];
+const ROOFS = ['#a7adb3', '#b5643c', '#2f6f4e', '#2b4c7e', '#8b2e2e', '#f1f1ee'];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function inside([x, z], ring) {
@@ -27,7 +29,7 @@ function gap(a, b) {
 
 // Select (tap, Shift+tap, drag a box), move, rotate, resize, duplicate, delete and add anything on
 // the farm, and record each item's project status, phase, cost and notes.
-export function createEditor({ camera, controls, dom, stage, world, ring, ui, defaults, onChange, onSelect, onSelection = () => {}, busy = () => false }) {
+export function createEditor({ scene, camera, controls, dom, stage, world, ring, ui, defaults, onChange, onSelect, onSelection = () => {}, busy = () => false }) {
   const ray = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const ndc = new THREE.Vector2(), pt = new THREE.Vector3(), proj = new THREE.Vector3();
@@ -36,7 +38,26 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
   const undo = [], redo = [];
   const savedButtons = { ...controls.mouseButtons };
 
-  const snap = (v) => Math.round(v / SNAP) * SNAP;
+  const opts = { grid: SNAP, edges: true };
+  const snap = (v) => (opts.grid ? Math.round(v / opts.grid) * opts.grid : +v.toFixed(2));
+  const movable = (i) => !i.locked;
+
+  // Alignment guides shown while dragging when an edge or center lines up with another item.
+  const guideMat = new THREE.LineDashedMaterial({ color: 0xffd23f, dashSize: 1.5, gapSize: 1, depthTest: false });
+  const guides = [0, 1].map(() => { const l = new THREE.Line(new THREE.BufferGeometry(), guideMat); l.renderOrder = 11; l.frustumCulled = false; l.visible = false; scene.add(l); return l; });
+  function showGuide(i, a, b) { guides[i].geometry.setFromPoints([new THREE.Vector3(a[0], 0.6, a[1]), new THREE.Vector3(b[0], 0.6, b[1])]); guides[i].computeLineDistances(); guides[i].visible = true; }
+  const hideGuides = () => guides.forEach((g) => (g.visible = false));
+
+  // Shortest distance from a point to the farm boundary.
+  function toBoundary([x, z]) {
+    let m = Infinity;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [x1, z1] = ring[j], [x2, z2] = ring[i], dx = x2 - x1, dz = z2 - z1, L = dx * dx + dz * dz;
+      const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / L));
+      m = Math.min(m, Math.hypot(x - x1 - t * dx, z - z1 - t * dz));
+    }
+    return m;
+  }
   const one = () => (sel.length === 1 ? sel[0] : null);
   const isSel = (i) => sel.includes(i);
 
@@ -151,9 +172,14 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
   }
 
   // ---------- selection ----------
+  // Picking one member of a group selects the whole group.
+  const withGroups = (list) => {
+    const gids = new Set(list.map((i) => i.gid).filter(Boolean));
+    return gids.size ? [...list, ...world.list().filter((i) => i.gid && gids.has(i.gid))] : list;
+  };
   function setSel(list) {
     sel.forEach((i) => world.highlight(i, false));
-    sel = [...new Set(list)].filter((i) => world.items.has(i.id));
+    sel = [...new Set(withGroups(list))].filter((i) => world.items.has(i.id));
     sel.forEach((i) => world.highlight(i, true));
     refresh();
     panel();
@@ -167,6 +193,14 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
     ui.selected.hidden = !s;
     ui.multi.hidden = n < 2;
     const anySolid = sel.some((i) => !TYPES[i.type].pooled && !TYPES[i.type].flat);
+    const allLocked = n > 0 && sel.every((i) => i.locked);
+    ui.lock.classList.toggle('on', allLocked);
+    ui.lock.title = allLocked ? 'Unlock' : 'Lock so it can’t be moved';
+    ui.lockLabel.textContent = allLocked ? 'Unlock' : 'Lock';
+    const grouped = n > 1 && sel.every((i) => i.gid && i.gid === sel[0].gid);
+    ui.group.hidden = n < 2;
+    ui.groupLabel.textContent = grouped ? 'Ungroup' : 'Group';
+    ui.locked.hidden = !(n === 1 && sel[0].locked);
     ui.clearTrees.hidden = !anySolid;
     [ui.rotL, ui.rotR, ui.rot90].forEach((b) => (b.disabled = !(n > 1 || (s && !TYPES[s.type].pooled))));
     if (n >= 2) {
@@ -183,9 +217,20 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
     ui.selType.textContent = T.label;
     ui.name.value = world.nameOf(s);
     const dims = s.dims || {};
-    const labels = { w: 'Length (m)', d: 'Width (m)', length: 'Length (m)', width: 'Width (m)', size: 'Size (m)' };
-    ui.dims.innerHTML = Object.keys(T.dims || {}).map((k) =>
+    const labels = { w: 'Length (m)', d: 'Width (m)', h: 'Wall height (m)', length: 'Length (m)', width: 'Width (m)', size: 'Size (m)' };
+    ui.dims.innerHTML = Object.keys(T.dims || {}).filter((k) => typeof dims[k] === 'number').map((k) =>
       `<label>${labels[k] || k}<input type="number" inputmode="decimal" step="0.5" min="0.5" max="500" data-k="${k}" value="${dims[k]}"></label>`).join('');
+    ui.posE.value = s.x.toFixed(1);
+    ui.posN.value = (-s.z).toFixed(1);
+    ui.rot.value = +(s.ry || 0).toFixed(1);
+    ui.rot.disabled = !!T.pooled;
+    [ui.posE, ui.posN, ui.rot].forEach((f) => (f.disabled = f.disabled || !!s.locked));
+    ui.paint.hidden = !T.paint;
+    if (T.paint) {
+      const sw = (key, list) => list.map((c) => `<button data-k="${key}" data-c="${c}" style="background:${c}" class="${(s[key] || '') === c ? 'on' : ''}" aria-label="${c}"></button>`).join('');
+      ui.wallColors.innerHTML = `<button data-k="wallColor" data-c="" class="def ${s.wallColor ? '' : 'on'}" aria-label="Default"></button>` + sw('wallColor', WALLS);
+      ui.roofColors.innerHTML = `<button data-k="roofColor" data-c="" class="def ${s.roofColor ? '' : 'on'}" aria-label="Default"></button>` + sw('roofColor', ROOFS);
+    }
     ui.status.value = statusOf(s);
     ui.phase.value = String(s.phase || 1);
     ui.phase.disabled = statusOf(s) === 'existing';
@@ -219,7 +264,9 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
     if (item) {
       if (e.shiftKey) { setSel(isSel(item) ? sel.filter((i) => i !== item) : [...sel, item]); drag = null; return; }
       if (!isSel(item)) setSel([item]);
-      drag = { start: groundAt(e), from: sel.map((i) => [i, i.x, i.z]), moved: false };
+      const others = world.list().filter((i) => !isSel(i) && !TYPES[i.type].pooled && i.group?.visible !== false && i.type !== 'zone')
+        .map((i) => ({ i, b: bbox(world.corners(i)), solid: !TYPES[i.type].flat }));
+      drag = { start: groundAt(e), from: sel.filter(movable).map((i) => [i, i.x, i.z, world.corners(i)]), others, moved: false };
       dom.style.cursor = 'grabbing';
     } else {
       const r = stage.getBoundingClientRect();
@@ -246,8 +293,31 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
     const p = groundAt(e);
     if (!p || !drag.start) return;
     if (!drag.moved) { checkpoint(); drag.moved = true; }
-    const dx = snap(p.x - drag.start.x), dz = snap(p.z - drag.start.z);
+    let dx = snap(p.x - drag.start.x), dz = snap(p.z - drag.start.z);
+    // Snap the selection's edges or center to other items' edges or centers.
+    const mb = bbox(drag.from.flatMap(([, , , c]) => c.map(([x, z]) => [x + dx, z + dz])));
+    hideGuides();
+    if (opts.edges && !e.altKey && drag.from.length) {
+      const thr = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * 0.008, 0.4, 6);
+      let bx = null, bz = null;
+      const mx = [mb.x0, (mb.x0 + mb.x1) / 2, mb.x1], mz = [mb.z0, (mb.z0 + mb.z1) / 2, mb.z1];
+      drag.others.forEach(({ b }) => {
+        [b.x0, (b.x0 + b.x1) / 2, b.x1].forEach((t) => mx.forEach((m) => { const dd = t - m; if (Math.abs(dd) < thr && (!bx || Math.abs(dd) < Math.abs(bx.d))) bx = { d: dd, t, b }; }));
+        [b.z0, (b.z0 + b.z1) / 2, b.z1].forEach((t) => mz.forEach((m) => { const dd = t - m; if (Math.abs(dd) < thr && (!bz || Math.abs(dd) < Math.abs(bz.d))) bz = { d: dd, t, b }; }));
+      });
+      if (bx) { dx += bx.d; showGuide(0, [bx.t, Math.min(mb.z0, bx.b.z0) - 6], [bx.t, Math.max(mb.z1, bx.b.z1) + 6]); }
+      if (bz) { dz += bz.d; showGuide(1, [Math.min(mb.x0, bz.b.x0) - 6, bz.t], [Math.max(mb.x1, bz.b.x1) + 6, bz.t]); }
+    }
     drag.from.forEach(([i, x, z]) => { i.x = x + dx; i.z = z + dz; world.move(i); });
+    // Live distances to the nearest building and to the boundary.
+    const nb = bbox(drag.from.flatMap(([, , , c]) => c.map(([x, z]) => [x + dx, z + dz])));
+    let near = Infinity, nearName = '';
+    drag.others.forEach(({ i, b, solid }) => { if (!solid) return; const gp = gap(nb, b); if (gp < near) { near = gp; nearName = world.nameOf(i); } });
+    const edge = Math.min(...drag.from.flatMap(([, , , c]) => c.map(([x, z]) => toBoundary([x + dx, z + dz]))));
+    const r = stage.getBoundingClientRect();
+    ui.dragInfo.hidden = false;
+    ui.dragInfo.style.translate = `${e.clientX - r.left + 16}px ${e.clientY - r.top + 16}px`;
+    ui.dragInfo.innerHTML = `${near < 0 ? '<b class="bad">Overlapping ' + esc(nearName) + '</b>' : near < Infinity ? `${near.toFixed(1)} m to ${esc(nearName)}` : ''}<br>${edge.toFixed(1)} m to boundary`;
     refresh();
   });
 
@@ -282,6 +352,8 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
       if (got) setSel(add ? [...sel, ...got] : got);
       else if (tap && !add) setSel([]);
     } else if (drag) {
+      hideGuides();
+      ui.dragInfo.hidden = true;
       dom.style.cursor = 'grab';
       if (drag.moved) changed();
       drag = null;
@@ -301,7 +373,7 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
     checkpoint();
     const a = THREE.MathUtils.degToRad(step), c = Math.cos(a), s = Math.sin(a);
     const cx = sel.reduce((t, i) => t + i.x, 0) / sel.length, cz = sel.reduce((t, i) => t + i.z, 0) / sel.length;
-    sel.forEach((i) => {
+    sel.filter(movable).forEach((i) => {
       if (sel.length > 1) {   // turn the whole group about its center
         const x = i.x - cx, z = i.z - cz;
         i.x = cx + x * c + z * s;
@@ -315,8 +387,10 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
   function remove() {
     if (!sel.length) return;
     checkpoint();
-    sel.forEach((i) => world.remove(i.id));
-    sel = [];
+    const gone = sel.filter(movable);
+    if (!gone.length) { status('Locked items can’t be deleted. Unlock them first.', 'mute'); setTimeout(() => status(), 2500); undo.pop(); syncUndo(); return; }
+    gone.forEach((i) => world.remove(i.id));
+    sel = sel.filter((i) => !gone.includes(i));
     changed(); panel();
   }
   function duplicate() {
@@ -371,6 +445,38 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
   ui.dup.addEventListener('click', duplicate);
   ui.clearTrees.addEventListener('click', clearTrees);
   ui.deselect.addEventListener('click', () => setSel([]));
+  ui.lock.addEventListener('click', () => {
+    if (!sel.length) return;
+    const lock = !sel.every((i) => i.locked);
+    setField(sel, 'locked', lock ? true : '');
+  });
+  ui.group.addEventListener('click', () => {
+    if (sel.length < 2) return;
+    const grouped = sel.every((i) => i.gid && i.gid === sel[0].gid);
+    setField(sel, 'gid', grouped ? '' : 'g' + Date.now().toString(36));
+  });
+  // Exact numbers for the selected item.
+  const moveTo = () => {
+    const s = one();
+    if (!s || s.locked) return;
+    const E = parseFloat(ui.posE.value), N = parseFloat(ui.posN.value), R = parseFloat(ui.rot.value);
+    if (![E, N].every(Number.isFinite)) { panel(); return; }
+    checkpoint();
+    s.x = E; s.z = -N;
+    if (Number.isFinite(R) && !TYPES[s.type].pooled) s.ry = ((R % 360) + 360) % 360;
+    world.move(s);
+    changed(); panel();
+  };
+  [ui.posE, ui.posN, ui.rot].forEach((f) => f.addEventListener('change', moveTo));
+  // Wall and roof colors.
+  ui.paint.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-k]'), s = one();
+    if (!b || !s) return;
+    checkpoint();
+    if (b.dataset.c) s[b.dataset.k] = b.dataset.c; else delete s[b.dataset.k];
+    world.rebuild(s);
+    changed(); panel();
+  });
   ui.selAll.addEventListener('click', selectAll);
   ui.undo.addEventListener('click', () => { if (undo.length) { redo.push(JSON.stringify(world.serialize())); restore(undo.pop()); syncUndo(); } });
   ui.redo.addEventListener('click', () => { if (redo.length) { undo.push(JSON.stringify(world.serialize())); restore(redo.pop()); syncUndo(); } });
@@ -410,7 +516,7 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
   });
   ui.dims.addEventListener('change', (e) => {
     const k = e.target.dataset.k, s = one();
-    if (!s || !k) return;
+    if (!s || !k || s.locked) { panel(); return; }
     const v = Math.min(500, Math.max(0.5, parseFloat(e.target.value)));
     if (!Number.isFinite(v)) { e.target.value = s.dims[k]; return; }
     checkpoint();
@@ -476,6 +582,7 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
       return item;
     },
     get dirty() { return dirty; },
+    setSnap(grid, edges) { opts.grid = grid; opts.edges = edges; },
     setSaved({ isDirty, at, where }) { dirty = isDirty; savedAt = at || 0; savedWhere = where || ''; status(); },
     refresh,
     deselectHidden() { setSel(sel.filter((i) => i.group?.visible !== false)); },

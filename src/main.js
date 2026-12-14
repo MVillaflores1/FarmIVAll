@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   createIcons, Eye, Pencil, Undo2, Redo2, Save, Search, Map as MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
   RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
-  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group,
 } from 'lucide';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './styles.css';
@@ -16,7 +16,7 @@ import { defaultLayout } from './world/defaults.js';
 import { houseParts } from './zones/poultry/parts.js';
 import { createEditor } from './editor/editor.js';
 import { createMeasure } from './editor/measure.js';
-import { createZoneTool, ZONE_COLORS, zoneArea, fmtArea } from './editor/zoneTool.js';
+import { createShapeTool, ZONE_COLORS, zoneArea, fmtArea } from './editor/shapeTool.js';
 import { STATUS, STATUSES, PHASE, PHASES, statusOf, phaseOf, peso } from './plan.js';
 import { readDraft, loadSaved } from './editor/storage.js';
 import savedLayout from './data/layout.json';
@@ -151,7 +151,9 @@ function setCut(on) {
 // ---------- project plan: timeline, colors, budget ----------
 const plan = { color: 'none', upTo: 5 };
 const TIMELINE = ['Today: existing and under construction', 'Through Phase 1', 'Through Phase 2', 'Through Phase 3', 'Through Phase 4', 'Everything, including ideas'];
+const layerOn = {};
 function shownOnTimeline(i) {
+  if (layerOn[TYPES[i.type].group] === false) return false;
   if (i.type === 'zone') return state.zones;
   const st = statusOf(i);
   if (st === 'existing' || st === 'building') return true;
@@ -287,16 +289,16 @@ const measure = createMeasure({
   ui: { toggle: $('tMeasure'), chip: $('measureChip'), readout: $('measureV'), undo: $('mUndo'), clear: $('mClear') },
 });
 // Zone drawing and corner handles also listen ahead of the editor.
-const zoneTool = createZoneTool({
+const shapeTool = createShapeTool({
   scene, camera, controls, dom: renderer.domElement, world, getEditor: () => editor,
   ui: {
     draw: $('zDraw'), finish: $('zFinish'), cancel: $('zCancel'), chip: $('zoneChip'), chipText: $('zoneChipText'),
     onCreated() { showTab('details'); setTimeout(() => { $('edName').focus(); $('edName').select(); }, 60); },
   },
 });
-$('zDraw2').addEventListener('click', () => zoneTool.start());
+$('zDraw2').addEventListener('click', () => shapeTool.start('zone'));
 const editor = createEditor({
-  camera, controls, dom: renderer.domElement, stage, world, ring: site.ring, defaults: defaultLayout,
+  scene, camera, controls, dom: renderer.domElement, stage, world, ring: site.ring, defaults: defaultLayout,
   ui: {
     toggle: $('tEdit'), tools: document.createElement('div'),   // the catalog's visibility is handled by CSS (body.editing)
     hint: $('edHint'), selected: $('edSel'), selType: $('edType'),
@@ -308,6 +310,8 @@ const editor = createEditor({
     multiReadout: $('edMultiReadout'), multiCost: $('edMultiCost'), mStatus: $('edMStatus'), mPhase: $('edMPhase'),
     status: $('edStatus'), phase: $('edPhase'), cost: $('edCost'), notes: $('edNotes'),
     box: $('selbox'), boxTrees: $('edBoxTrees'), deselect: $('edDeselect'), selAll: $('edSelAll'),
+    posE: $('edPosE'), posN: $('edPosN'), rot: $('edRot'), paint: $('edPaint'), wallColors: $('edWallColors'), roofColors: $('edRoofColors'),
+    lock: $('edLock'), lockLabel: $('edLockLabel'), group: $('edGroup'), groupLabel: $('edGroupLabel'), locked: $('edLocked'), dragInfo: $('dragInfo'),
   },
   onChange() {
     syncHouses();
@@ -327,7 +331,7 @@ const editor = createEditor({
     $('selCount').textContent = n === 1 ? '1 selected' : `${n} selected`;
     if (n) showTab('details');
   },
-  busy: () => measure.on || zoneTool.busy,
+  busy: () => measure.on || shapeTool.busy,
 });
 
 // ---------- app chrome: mode switch, inspector tabs, catalog ----------
@@ -350,17 +354,22 @@ const GROUP_ICON = { Poultry: 'bird', Swine: 'piggy-bank', Cattle: 'fence', Buil
 function renderPalette(q = '') {
   const t = q.trim().toLowerCase();
   $('palList').innerHTML = GROUPS.map((g) => {
-    const items = Object.entries(TYPES).filter(([, x]) => x.group === g && (!t || x.label.toLowerCase().includes(t) || g.toLowerCase().includes(t)));
-    return items.length ? `<h4><i data-lucide="${GROUP_ICON[g]}"></i>${g}</h4>` + items.map(([k, x]) => `<button data-type="${k}" title="${esc(x.info)}">${esc(x.label)}</button>`).join('') : '';
+    const items = Object.entries(TYPES).filter(([, x]) => x.group === g && !x.hidden && (!t || x.label.toLowerCase().includes(t) || g.toLowerCase().includes(t)));
+    return items.length ? `<h4><i data-lucide="${GROUP_ICON[g]}"></i>${g}</h4>` + items.map(([k, x]) => `<button data-type="${k}" title="${esc(x.info)}">${esc(x.label)}${x.draw ? '<em>draw</em>' : ''}</button>`).join('') : '';
   }).join('') || '<p class="muted">No matching items.</p>';
   icons();
 }
-$('palList').addEventListener('click', (e) => { const b = e.target.closest('button[data-type]'); if (b) editor.add(b.dataset.type); });
+$('palList').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-type]');
+  if (!b) return;
+  // Roads, pipes and fences are drawn point by point; everything else drops at the center of the view.
+  if (TYPES[b.dataset.type].draw) shapeTool.start(b.dataset.type); else editor.add(b.dataset.type);
+});
 $('palSearch').addEventListener('input', (e) => renderPalette(e.target.value));
 const ICONS = {
   Eye, Pencil, Undo2, Redo2, Save, Search, Map: MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
   RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
-  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group,
 };
 function icons() { createIcons({ icons: ICONS }); }
 renderPalette();
@@ -381,6 +390,24 @@ loadSaved().then((cloud) => {
   editor.refresh();
   syncHouses(); facts(); applyPlan(); planPanel(); showSet(active);
 });
+
+// ---------- layers by category + snapping ----------
+const LAYER_GROUPS = [...GROUPS, 'Zones'];
+$('layerList').innerHTML = LAYER_GROUPS.map((g) => `<button class="switch" data-layer="${g}" aria-pressed="true"><span>${g}</span></button>`).join('');
+$('layerList').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-layer]');
+  if (!b) return;
+  const on = b.getAttribute('aria-pressed') !== 'true';
+  b.setAttribute('aria-pressed', on);
+  layerOn[b.dataset.layer] = on;
+  if (b.dataset.layer === 'Nature') world.setTreesVisible(on);
+  if (b.dataset.layer === 'Zones') zoneLabels.hidden = !on || !state.zones;
+  applyPlan();
+  editor.deselectHidden();
+});
+const syncSnap = () => editor.setSnap(+$('snapGrid').value, $('tSnapEdges').getAttribute('aria-pressed') === 'true');
+$('snapGrid').addEventListener('change', syncSnap);
+$('tSnapEdges').addEventListener('click', (e) => { const b = e.currentTarget; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); syncSnap(); });
 
 // ---------- zones you draw ----------
 const zoneLabels = $('zoneLabels');
@@ -489,7 +516,7 @@ function loop() {
   const nearZ = THREE.MathUtils.clamp(dist * 0.002, 0.05, 4);
   if (Math.abs(nearZ - camera.near) > nearZ * 0.2) { camera.near = nearZ; camera.far = dist * 8 + 1500; camera.updateProjectionMatrix(); }
   site.followSun(controls.target);
-  zoneTool.update();
+  shapeTool.update();
   renderer.render(scene, camera);
   placeZoneLabels();
 

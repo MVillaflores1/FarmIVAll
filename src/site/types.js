@@ -1,10 +1,39 @@
 import * as THREE from 'three';
 import { V, box } from '../shared/helpers.js';
-import { FM, pad, road, building, fence } from '../shared/build.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FM, pad, road, building, fence, wallOf, roofOf } from '../shared/build.js';
 
 // Farm-wide item types: buildings, utilities, access and trees.
 // Every type builds itself centered on (0, 0, 0) in its own group; length runs along local X.
 const wd = (d) => [d.w, d.d];
+
+// Shared bits for lines you draw (roads, pipes, fences): points are [x, z] in the item's own space.
+const lineBox = (pts) => ({
+  x0: Math.min(...pts.map((p) => p[0])), x1: Math.max(...pts.map((p) => p[0])),
+  z0: Math.min(...pts.map((p) => p[1])), z1: Math.max(...pts.map((p) => p[1])),
+});
+// A thin box along every segment, so only the line itself can be clicked.
+function lineHit(pts, width, height) {
+  const parts = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, z1] = pts[i], [x2, z2] = pts[i + 1];
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 0.01) continue;
+    const g = new THREE.BoxGeometry(len + width, height, Math.max(width, 1.5));
+    g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-(z2 - z1), x2 - x1)));
+    g.translate((x1 + x2) / 2, height / 2, (z1 + z2) / 2);
+    parts.push(g);
+  }
+  return parts.length ? mergeGeometries(parts) : new THREE.BoxGeometry(1, height, 1);
+}
+const lineType = (extra) => ({
+  marker: false, flat: true, draw: 'open', noTint: true, openOutline: true,
+  footprint: (d) => { const b = lineBox(d.points); return [Math.max(b.x1 - b.x0, 0.5), Math.max(b.z1 - b.z0, 0.5)]; },
+  center: (d) => { const b = lineBox(d.points); return [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2]; },
+  outlinePts: (d) => d.points,
+  ...extra,
+});
+export const lineLength = (pts) => pts.reduce((t, p, i) => (i ? t + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
 const zoneBox = (pts) => ({
   x0: Math.min(...pts.map((p) => p[0])), x1: Math.max(...pts.map((p) => p[0])),
   z0: Math.min(...pts.map((p) => p[1])), z1: Math.max(...pts.map((p) => p[1])),
@@ -14,27 +43,27 @@ export const siteTypes = {
   // ---------- buildings ----------
   guardhouse: {
     label: 'Guardhouse / quarters', group: 'Buildings', marker: true, height: 4.5,
-    dims: { w: 8, d: 6 }, footprint: wd,
+    dims: { w: 8, d: 6, h: 3 }, paint: true, footprint: wd,
     info: 'Caretaker quarters and office by a gate, so whoever comes in is checked and logged.',
-    build: (g, d) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: 3, roof: FM.roofRust }),
+    build: (g, d, it) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: d.h, wall: wallOf(it), roof: roofOf(it, FM.roofRust) }),
   },
   feedStore: {
     label: 'Feed storage', group: 'Buildings', marker: true, height: 5.5,
-    dims: { w: 10, d: 7 }, footprint: wd,
+    dims: { w: 10, d: 7, h: 4 }, paint: true, footprint: wd,
     info: 'Dry, raised feed storage near a gate so feed trucks never drive past the animal houses.',
-    build: (g, d) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: 4, wall: FM.wallGray }),
+    build: (g, d, it) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: d.h, wall: wallOf(it, FM.wallGray), roof: roofOf(it) }),
   },
   compostShed: {
     label: 'Manure / compost shed', group: 'Buildings', marker: true, height: 4.5,
-    dims: { w: 10, d: 6 }, footprint: wd,
+    dims: { w: 10, d: 6, h: 3 }, paint: true, footprint: wd,
     info: 'Roofed shed where manure is composted between flocks or herds.',
-    build: (g, d) => { building(g, { x: 0, z: 0, w: d.w, d: d.d, h: 3, open: true }); pad(g, 0, 0, d.w - 1, d.d - 1, FM.compost, 0.1); },
+    build: (g, d, it) => { building(g, { x: 0, z: 0, w: d.w, d: d.d, h: d.h, wall: wallOf(it), roof: roofOf(it), open: true }); pad(g, 0, 0, d.w - 1, d.d - 1, FM.compost, 0.1); },
   },
   building: {
     label: 'Other building', group: 'Buildings', marker: true, height: 4.5,
-    dims: { w: 10, d: 6 }, footprint: wd,
+    dims: { w: 10, d: 6, h: 3 }, paint: true, footprint: wd,
     info: 'A general building. Rename it and set its size in the editor.',
-    build: (g, d) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: 3 }),
+    build: (g, d, it) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: d.h, wall: wallOf(it), roof: roofOf(it) }),
   },
 
   // ---------- utilities ----------
@@ -52,9 +81,9 @@ export const siteTypes = {
   },
   pumpHouse: {
     label: 'Deep well + pump house', group: 'Utilities', marker: true, height: 3.6,
-    dims: { w: 3.5, d: 3 }, footprint: wd,
+    dims: { w: 3.5, d: 3, h: 2.5 }, paint: true, footprint: wd,
     info: 'Well pump that fills the water tanks. Running it on solar during the day saves the batteries.',
-    build: (g, d) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: 2.5, wall: FM.wallGray }),
+    build: (g, d, it) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: d.h, wall: wallOf(it, FM.wallGray), roof: roofOf(it) }),
   },
   solarRow: {
     label: 'Solar panel row', group: 'Utilities', marker: false, height: 2,
@@ -71,25 +100,56 @@ export const siteTypes = {
   },
   batteryRoom: {
     label: 'Battery + inverter room', group: 'Utilities', marker: true, height: 4.5,
-    dims: { w: 6, d: 4 }, footprint: wd,
+    dims: { w: 6, d: 4, h: 3 }, paint: true, footprint: wd,
     info: 'Stores solar power for night lighting and fans.',
-    build: (g, d) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: 3, roof: FM.roofWhite }),
+    build: (g, d, it) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: d.h, wall: wallOf(it), roof: roofOf(it, FM.roofWhite) }),
   },
   generator: {
     label: 'Backup generator', group: 'Utilities', marker: true, height: 3.8,
-    dims: { w: 5, d: 4 }, footprint: wd,
+    dims: { w: 5, d: 4, h: 2.8 }, paint: true, footprint: wd,
     info: 'Takes over during long cloudy spells or outages. Keep it away from the houses for noise and fumes.',
-    build: (g, d) => { building(g, { x: 0, z: 0, w: d.w, d: d.d, h: 2.8, open: true }); box(g, [2.2, 1.3, 1.1], FM.genset, [0, 0.65, 0]); },
+    build: (g, d, it) => { building(g, { x: 0, z: 0, w: d.w, d: d.d, h: d.h, wall: wallOf(it), roof: roofOf(it), open: true }); box(g, [2.2, 1.3, 1.1], FM.genset, [0, 0.65, 0]); },
   },
   pipeRun: {
+    hidden: true,
     label: 'Water pipe', group: 'Utilities', marker: false, flat: true, height: 0.5,
     dims: { length: 20 }, footprint: (d) => [d.length, 0.6],
     info: 'Water supply line. Lengthen and turn pieces to connect tanks to houses.',
     build: (g, d) => road(g, [-d.length / 2, 0], [d.length / 2, 0], 0.12, FM.pipe, 0.12),
   },
 
+  // ---------- lines you draw ----------
+  roadPath: lineType({
+    label: 'Road', group: 'Access', height: 0.3,
+    dims: { points: [[-10, 0], [10, 0]], width: 4 },
+    info: 'Gravel road. Click points to draw it; drag the white handles to bend it, or drag a small handle to add a bend.',
+    hitGeometry: (d) => lineHit(d.points, d.width, 0.3),
+    build(g, d) {
+      for (let i = 0; i < d.points.length - 1; i++) road(g, d.points[i], d.points[i + 1], d.width, FM.gravel);
+      d.points.forEach(([x, z]) => {
+        const j = new THREE.Mesh(new THREE.CylinderGeometry(d.width / 2, d.width / 2, 0.06, 20), FM.gravel);
+        j.position.set(x, 0.07, z); j.receiveShadow = true; g.add(j);
+      });
+    },
+  }),
+  pipePath: lineType({
+    label: 'Water pipe', group: 'Utilities', height: 0.5,
+    dims: { points: [[-10, 0], [10, 0]] },
+    info: 'Water supply line from a tank or pump to where it is used.',
+    hitGeometry: (d) => lineHit(d.points, 0.4, 0.5),
+    build(g, d) { for (let i = 0; i < d.points.length - 1; i++) road(g, d.points[i], d.points[i + 1], 0.14, FM.pipe, 0.12); },
+  }),
+  fencePath: lineType({
+    label: 'Fence', group: 'Access', height: 1.8,
+    dims: { points: [[-10, 0], [10, 0]] },
+    info: 'Post-and-wire fence. Draw it point by point, around a zone or along a boundary.',
+    hitGeometry: (d) => lineHit(d.points, 0.6, 1.8),
+    build(g, d) { fence(g, d.points, { closed: false, spacing: 4, height: 1.8 }); },
+  }),
+
   // ---------- access ----------
   roadSegment: {
+    hidden: true,
     label: 'Road', group: 'Access', marker: false, flat: true, height: 0.3,
     dims: { length: 20, width: 5 }, footprint: (d) => [d.length, d.width],
     info: 'Gravel road piece. Set its length and width, and turn it to join other pieces.',
@@ -114,6 +174,7 @@ export const siteTypes = {
     build: (g, d) => [-1, 1].forEach((s) => box(g, [0.4, 2.2, 0.4], FM.wallGray, [0, 1.1, (s * d.width) / 2])),
   },
   fenceRun: {
+    hidden: true,
     label: 'Fence', group: 'Access', marker: false, flat: true, height: 1.8,
     dims: { length: 20 }, footprint: (d) => [d.length, 0.5],
     info: 'Post-and-wire fence piece. Lengthen and turn pieces to fence off a zone.',

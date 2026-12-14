@@ -61,6 +61,8 @@
       <button id="edRot90" title="Turn 90°"><i data-lucide="refresh-cw"></i><span>90°</span></button>
       <button id="edDup" title="Duplicate (Ctrl+D)"><i data-lucide="copy"></i><span>Duplicate</span></button>
       <button id="edTrees" title="Remove trees under the selection"><i data-lucide="trees"></i><span>Clear trees</span></button>
+      <button id="edGroup" title="Group so they move together"><i data-lucide="group"></i><span id="edGroupLabel">Group</span></button>
+      <button id="edLock" title="Lock so it can’t be moved"><i data-lucide="lock"></i><span id="edLockLabel">Lock</span></button>
       <button id="edDeselect" title="Deselect (Esc)" aria-label="Deselect"><i data-lucide="x"></i></button>
       <button id="edDel" class="danger" title="Delete (Delete key)"><i data-lucide="trash-2"></i><span>Delete</span></button>
     </div>
@@ -70,6 +72,7 @@
       <button id="mUndo">Undo point</button><button id="mClear">Clear</button>
     </div>
     <div id="zoneLabels"></div>
+    <div id="dragInfo" hidden></div>
     <div id="zoneChip" class="toolbar chip" hidden>
       <i data-lucide="pentagon"></i><span id="zoneChipText"></span>
       <button id="zFinish" class="ok">Finish</button><button id="zCancel">Cancel</button>
@@ -92,6 +95,7 @@
         <p class="empty" id="edHint">Nothing selected. Click an item on the map, drag a box around several, or add one from the catalog.</p>
         <div id="edSel" hidden>
           <p class="eyebrow" id="edType"></p>
+          <p class="badge" id="edLocked" hidden><i data-lucide="lock"></i>Locked. Unlock it to move, resize or delete.</p>
           <label class="fld">Name<input id="edName" type="text" maxlength="60"></label>
           <div id="zoneExtra" hidden>
             <h3 class="sub">Color</h3>
@@ -104,6 +108,16 @@
             <label class="fld">Cost (₱)<input id="edCost" type="text" inputmode="numeric" placeholder="0"></label>
           </div>
           <label class="fld">Notes<textarea id="edNotes" rows="3" maxlength="1000" placeholder="Supplier, timing, open questions…"></textarea></label>
+          <h3 class="sub">Position</h3>
+          <div class="grid3">
+            <label class="fld">East (m)<input id="edPosE" type="number" step="0.5" inputmode="decimal"></label>
+            <label class="fld">North (m)<input id="edPosN" type="number" step="0.5" inputmode="decimal"></label>
+            <label class="fld">Rotation (°)<input id="edRot" type="number" step="1" inputmode="decimal"></label>
+          </div>
+          <div id="edPaint" hidden>
+            <h3 class="sub">Wall color</h3><div class="swatches" id="edWallColors"></div>
+            <h3 class="sub">Roof color</h3><div class="swatches" id="edRoofColors"></div>
+          </div>
           <h3 class="sub">Size</h3>
           <div id="edDims" class="grid3"></div>
           <h3 class="sub">Placement</h3>
@@ -178,6 +192,14 @@
         <button class="switch" id="tZones" aria-pressed="true"><span>Zones and their labels</span></button>
         <button class="switch" id="tSpin" aria-pressed="false"><span>Auto-rotate</span></button>
       </div>
+      <h3 class="sub">Categories</h3>
+      <div class="switches" id="layerList"></div>
+      <h3 class="sub">Snapping</h3>
+      <div class="grid2">
+        <label class="fld">Grid<select id="snapGrid"><option value="0">Off</option><option value="0.5" selected>0.5 m</option><option value="1">1 m</option><option value="2">2 m</option><option value="5">5 m</option></select></label>
+        <div></div>
+      </div>
+      <div class="switches"><button class="switch" id="tSnapEdges" aria-pressed="true"><span>Snap to other items' edges (hold Alt to skip)</span></button></div>
       <h3 class="sub">Selection</h3>
       <label class="check"><input type="checkbox" id="edBoxTrees" checked> Box-select and Select all include trees</label>
       <button id="edSelAll" class="btn"><i data-lucide="square-dashed-mouse-pointer"></i>Select all</button>

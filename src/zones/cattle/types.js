@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { box } from '../../shared/helpers.js';
-import { FM, building, fence } from '../../shared/build.js';
+import { FM, building, fence, wallOf, roofOf } from '../../shared/build.js';
 
 export const cattleTypes = {
   corral: {
@@ -20,8 +20,8 @@ export const cattleTypes = {
   },
   cattleShed: {
     label: 'Cattle shed', group: 'Cattle', marker: true, height: 5,
-    dims: { w: 20, d: 8 }, footprint: (d) => [d.w, d.d],
+    dims: { w: 20, d: 8, h: 3.5 }, paint: true, footprint: (d) => [d.w, d.d],
     info: 'Open-sided roof for shade and rain cover, with room for feed troughs.',
-    build: (g, d) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: 3.5, open: true }),
+    build: (g, d, it) => building(g, { x: 0, z: 0, w: d.w, d: d.d, h: d.h, wall: wallOf(it), roof: roofOf(it), open: true }),
   },
 };

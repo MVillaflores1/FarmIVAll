@@ -28,6 +28,16 @@ export const FM = {
 // Flat ground overlays draw on top of the map without fighting it for depth.
 [FM.gravel, FM.concrete, FM.dip, FM.compost].forEach((m) => Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 
+// Per-item paint: a material like the default but in the item's chosen color (cached per color).
+const paintCache = new Map();
+function painted(base, color) {
+  const key = base.uuid + color;
+  if (!paintCache.has(key)) { const m = base.clone(); m.color.set(color); paintCache.set(key, m); }
+  return paintCache.get(key);
+}
+export const wallOf = (item, base = FM.wall) => (item?.wallColor ? painted(base, item.wallColor) : base);
+export const roofOf = (item, base = FM.roofGI) => (item?.roofColor ? painted(base, item.roofColor) : base);
+
 const shadow = (m) => { m.castShadow = m.receiveShadow = true; return m; };
 
 // Flat pad on the ground: roads, parking, yards.
