@@ -20,6 +20,9 @@
   <section id="stage" aria-label="3D model of the farm">
     <div id="load">Loading 3D model…</div>
     <div id="tags"></div>
+    <div id="selbox" hidden></div>
+    <div id="measureChip" hidden><span id="measureV"></span><button id="mUndo">Undo point</button><button id="mClear">Clear</button></div>
+    <div id="legend"></div>
     <div id="views">
       <button data-v="farm" class="on">Whole farm</button>
       <button data-v="top">Top down</button>
@@ -27,6 +30,7 @@
       <button data-v="house">Broiler house</button>
       <button data-v="aisle">Walk the aisle</button>
       <button data-v="cut">Cutaway</button>
+      <button id="tMeasure" aria-pressed="false">Measure</button>
     </div>
   </section>
 
@@ -54,22 +58,44 @@
           <select id="edAddType"></select>
           <button id="edAdd">Add</button>
         </div>
-        <p class="note" id="edHint">Tap anything to select it, then drag to move. Use Add to place something new where the camera is looking.</p>
+        <p class="note" id="edHint">Tap an item to select it, or drag across empty ground to box-select several. Shift adds to the selection. Drag a selected item to move everything selected. Right-drag turns the camera; scroll zooms.</p>
+        <label class="chk"><input type="checkbox" id="edBoxTrees"> Box select and Select all include trees</label>
+
         <div id="edSel" hidden>
           <p class="note" id="edType"></p>
           <label class="fld">Name<input id="edName" type="text" maxlength="60"></label>
+          <div class="dims">
+            <label>Status<select id="edStatus"></select></label>
+            <label>Phase<select id="edPhase"></select></label>
+            <label>Cost (₱)<input id="edCost" type="text" inputmode="numeric" placeholder="e.g. 850000"></label>
+          </div>
+          <label class="fld">Notes<textarea id="edNotes" rows="2" maxlength="1000" placeholder="Supplier, timing, what's left to decide…"></textarea></label>
           <div id="edDims" class="dims"></div>
           <dl id="edReadout"></dl>
-          <div class="tg">
-            <button id="edRotL" title="Rotate left (R)">⟲ 15°</button>
-            <button id="edRotR" title="Rotate right (Shift+R)">⟳ 15°</button>
-            <button id="edRot90">Turn 90°</button>
-            <button id="edDup" title="Duplicate (Ctrl+D)">Duplicate</button>
-            <button id="edTrees">Clear trees under it</button>
-            <button id="edDel" class="danger" title="Delete key">Delete</button>
+        </div>
+
+        <div id="edMulti" hidden>
+          <h3 id="edMultiTitle"></h3>
+          <ul id="edMultiList"></ul>
+          <p class="note" id="edMultiCost"></p>
+          <div class="dims">
+            <label>Status<select id="edMStatus"></select></label>
+            <label>Phase<select id="edMPhase"></select></label>
           </div>
+          <dl id="edMultiReadout"></dl>
+        </div>
+
+        <div class="tg" id="edActions" hidden>
+          <button id="edRotL" title="Rotate left (R)">⟲ 15°</button>
+          <button id="edRotR" title="Rotate right (Shift+R)">⟳ 15°</button>
+          <button id="edRot90">Turn 90°</button>
+          <button id="edDup" title="Duplicate (Ctrl+D)">Duplicate</button>
+          <button id="edTrees">Clear trees under it</button>
+          <button id="edDeselect" title="Esc">Deselect</button>
+          <button id="edDel" class="danger" title="Delete key">Delete</button>
         </div>
         <div class="tg sep">
+          <button id="edSelAll" title="Ctrl+A">Select all</button>
           <button id="edUndo" title="Ctrl+Z">Undo</button>
           <button id="edRedo" title="Ctrl+Shift+Z">Redo</button>
           <button id="edReset">Reset farm</button>
@@ -77,8 +103,21 @@
           <button id="edDownload" hidden>Download layout</button>
         </div>
         <textarea id="edOut" rows="4" hidden readonly aria-label="Layout to paste into src/data/layout.json"></textarea>
-        <p class="note">Outlines: blue selected, amber houses closer than the recommended gap, red overlapping or outside the boundary. Every edit is kept in this browser as a draft; <b>Save</b> stores the farm on claude.ai so it opens the same on any device. Copy or Download layout gives the JSON to put in <code>src/data/layout.json</code> to make it the repo default.</p>
+        <p class="note">Outlines: blue selected, amber houses closer than the recommended gap, red overlapping or outside the boundary. Every edit is kept in this browser as a draft; <b>Save</b> stores the farm on claude.ai so it opens the same on any device.</p>
       </div>
+    </div>
+
+    <div class="card" id="plan">
+      <h2>Project plan</h2>
+      <div class="seg" id="colorBy">
+        <button data-c="none" class="on">Normal</button>
+        <button data-c="status">By status</button>
+        <button data-c="phase">By phase</button>
+      </div>
+      <div class="row"><label for="timeline">Show</label><span class="val" id="timelineV">Everything, including ideas</span></div>
+      <input type="range" id="timeline" min="0" max="5" value="5">
+      <div id="budget"></div>
+      <div id="projects"></div>
     </div>
 
     <div class="card">

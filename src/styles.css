@@ -81,3 +81,25 @@ dd.ok { color: #1d8a5a; } dd.warn { color: #b87800; } dd.bad { color: var(--red)
 .tg button.primary:disabled { opacity: .45; }
 .savestat { font-size: 14px; margin: 8px 0 0; font-weight: 600; }
 .savestat.ok { color: #1d8a5a; } .savestat.warn { color: #b87800; } .savestat.bad { color: var(--red); } .savestat.mute { color: var(--mute); }
+
+#selbox { position: absolute; border: 1.5px solid #fff; background: rgba(31,111,209,.18); pointer-events: none; }
+#measureChip { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 8px 10px; border-radius: 12px; background: rgba(20,24,28,.85); color: #fff; font-size: 14px; font-weight: 600; }
+#measureChip button { min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.4); background: transparent; color: #fff; cursor: pointer; }
+#views #tMeasure[aria-pressed=true] { background: #ffd23f; color: #17201a; }
+#legend { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; padding: 0; font-size: 13px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.7); pointer-events: none; }
+#legend span { display: flex; align-items: center; gap: 6px; }
+#legend i, .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 6px 0; }
+.chk input { width: 18px; height: 18px; }
+.dims select, .fld textarea { min-height: 40px; font-size: 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; padding: 4px 8px; width: 100%; }
+.fld textarea { font: 15px/1.4 inherit; resize: vertical; }
+#edMulti h3 { margin: 10px 0 4px; font-size: 17px; }
+#edMulti ul { margin: 0 0 6px; padding-left: 18px; font-size: 14px; }
+#budget { margin-top: 12px; }
+.brow { display: grid; grid-template-columns: 14px 1fr auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.brow .n { color: var(--mute); font-size: 13px; }
+.brow.tot { border-bottom: 0; font-size: 16px; }
+#projects h4 { margin: 14px 0 6px; font-size: 14px; color: var(--mute); font-weight: 600; }
+#projects button { display: flex; width: 100%; gap: 8px; align-items: center; min-height: 40px; text-align: start; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font-size: 14px; }
+#projects button:hover { background: var(--line); }
+#projects em { margin-left: auto; font-style: normal; color: var(--mute); }

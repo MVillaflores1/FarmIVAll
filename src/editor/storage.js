@@ -34,9 +34,11 @@ export function clearDraft() {
 // Trees are many and simple, so they go in their own compact document.
 const split = (items) => ({
   main: items.filter((i) => i.type !== 'tree'),
-  trees: items.filter((i) => i.type === 'tree').map((t) => [t.id, t.x, t.z, t.dims?.size ?? 5]),
+  trees: items.filter((i) => i.type === 'tree').map((t) => (t.status && t.status !== 'existing'
+    ? [t.id, t.x, t.z, t.dims?.size ?? 5, t.status, t.phase || 1] : [t.id, t.x, t.z, t.dims?.size ?? 5])),
 });
-const join = (main, trees) => [...main, ...trees.map(([id, x, z, size]) => ({ id, type: 'tree', x, z, dims: { size } }))];
+const join = (main, trees) => [...main, ...trees.map(([id, x, z, size, status, phase]) =>
+  (status ? { id, type: 'tree', x, z, dims: { size }, status, phase } : { id, type: 'tree', x, z, dims: { size } }))];
 
 // Returns { items, savedAt } from claude.ai, or null when there is no saved layout or no cloud.
 export async function loadSaved() {

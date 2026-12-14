@@ -24,6 +24,7 @@ Everything on the farm is an editable item: broiler houses, the piggery, corrals
 Turn on **Edit farm** in the side panel, then:
 
 - **Tap** anything to select it and **drag** to move it (snaps to 0.5 m)
+- **Box-select:** drag across empty ground to select everything inside; `Shift` adds to the selection, `Ctrl+A` selects all. Move, rotate (about the group's center), duplicate, delete or set status/phase for the whole selection at once. While editing, right-drag turns the camera.
 - **Rotate** in 15° steps or turn 90° (`R` / `Shift+R`)
 - **Rename** it and set its **size** (length, width, or tree size)
 - **Duplicate** (`Ctrl+D`) or **Delete** (`Delete` key)
@@ -39,6 +40,17 @@ Outside edit mode, tapping anything shows what it is.
 ### Adding a new kind of item
 
 Item types live with their zone: `src/site/types.js` (buildings, utilities, access, trees), `src/zones/poultry/types.js`, `src/zones/swine/types.js` and `src/zones/cattle/types.js`. Each type has a label, a menu group, default dimensions, a footprint and a `build(group, dims)` function that draws it centered on the origin. Add one there and it appears in the Add menu.
+
+## Project plan
+
+Every item carries project fields you set in the editor: **status** (Existing, Under construction, Planned, Idea), **phase** (1–4), **cost** in pesos and **notes**.
+
+- **Color by status or phase** tints the farm so the plan reads at a glance, with a legend on the map
+- The **timeline slider** shows the farm today, then through each phase, then with every idea, so you can watch it grow
+- The **budget** totals planned cost by phase and flags planned items that don't have a cost yet
+- The **project list** groups planned items by phase; tap one to fly to it
+
+The **Measure** tool (in the view bar) measures distances by tapping points on the ground, and the area in m², hectares and acres once you have three or more points.
 
 ## Changing things
 
@@ -77,6 +89,8 @@ src/
   world/defaults.js        starting layout built from the config
   editor/editor.js         select, move, rotate, resize, add, delete, undo, checks
   editor/storage.js        browser drafts, Save to claude.ai, download
+  editor/measure.js        distance and area tool
+  plan.js                  statuses, phases, peso formatting
   styles.css
   config/
     site.js                boundary, gate, road, zone placement

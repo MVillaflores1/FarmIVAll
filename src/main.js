@@ -10,6 +10,8 @@ import { createWorld } from './world/items.js';
 import { defaultLayout } from './world/defaults.js';
 import { houseParts } from './zones/poultry/parts.js';
 import { createEditor } from './editor/editor.js';
+import { createMeasure } from './editor/measure.js';
+import { STATUS, STATUSES, PHASE, PHASES, statusOf, phaseOf, peso } from './plan.js';
 import { readDraft, loadSaved } from './editor/storage.js';
 import savedLayout from './data/layout.json';
 
@@ -128,16 +130,87 @@ const views = {
   aisle: () => [inHouse(-D.hl + 1, 1.7, 0), inHouse(4, 1.2, 0), false, 'house'],
   cut: () => [inHouse(16, 7, 13), inHouse(-3, 2.2, 0), true, 'house'],
 };
-const viewBtns = [...document.querySelectorAll('#views button')];
+const viewBtns = [...document.querySelectorAll('#views button[data-v]')];
 const qTmp = new THREE.Quaternion();
+let cutHouse = null;
 function setCut(on) {
   // Cut the focused house across its middle and hide the other houses while cut.
-  const h = on ? focusHouse() : null;
-  if (h) {
-    h.group.getWorldQuaternion(qTmp);
-    cutPlane.setFromNormalAndCoplanarPoint(V(-1, 0, 0).applyQuaternion(qTmp), h.group.getWorldPosition(V(0, 0, 0)));
+  cutHouse = on ? focusHouse() : null;
+  if (cutHouse) {
+    cutHouse.group.getWorldQuaternion(qTmp);
+    cutPlane.setFromNormalAndCoplanarPoint(V(-1, 0, 0).applyQuaternion(qTmp), cutHouse.group.getWorldPosition(V(0, 0, 0)));
   } else cutPlane.set(V(-1, 0, 0), 1e5);
-  houseItems().forEach((i) => (i.group.visible = !h || i === h));
+  applyPlan();
+}
+
+// ---------- project plan: timeline, colors, budget ----------
+const plan = { color: 'none', upTo: 5 };
+const TIMELINE = ['Today: existing and under construction', 'Through Phase 1', 'Through Phase 2', 'Through Phase 3', 'Through Phase 4', 'Everything, including ideas'];
+function shownOnTimeline(i) {
+  const st = statusOf(i);
+  if (st === 'existing' || st === 'building') return true;
+  if (st === 'idea') return plan.upTo >= 5;
+  return plan.upTo >= phaseOf(i);
+}
+function applyPlan() {
+  world.list().forEach((i) => {
+    if (!i.group) return;
+    i.group.visible = shownOnTimeline(i) && (!cutHouse || i.type !== 'broilerHouse' || i === cutHouse);
+    const color = plan.color === 'status' ? STATUS[statusOf(i)].color
+      : plan.color === 'phase' ? (statusOf(i) === 'existing' ? STATUS.existing.color : PHASE[phaseOf(i)]?.color) : null;
+    world.tint(i, color);
+  });
+}
+const SKIP_LIST = new Set(['tree', 'roadSegment', 'pipeRun', 'fenceRun']);
+function planPanel() {
+  const all = world.list().filter((i) => i.type !== 'tree' || i.cost);
+  const sum = (arr) => arr.reduce((t, i) => t + (+i.cost || 0), 0);
+  const rows = [
+    ...PHASES.map((p) => [p.label, all.filter((i) => statusOf(i) !== 'existing' && statusOf(i) !== 'idea' && phaseOf(i) === p.key), p.color]),
+    ['Ideas', all.filter((i) => statusOf(i) === 'idea'), STATUS.idea.color],
+  ].filter(([, arr]) => arr.length);
+  const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+  const total = sum(all.filter((i) => statusOf(i) !== 'existing'));
+  const noCost = all.filter((i) => statusOf(i) !== 'existing' && !i.cost && !SKIP_LIST.has(i.type)).length;
+  $('budget').innerHTML = rows.map(([l, arr, c]) =>
+    `<div class="brow"><span class="sw" style="background:${hex(c)}"></span><span>${l}</span><span class="n">${arr.length} items</span><b>${sum(arr) ? peso(sum(arr)) : '—'}</b></div>`).join('')
+    + `<div class="brow tot"><span></span><span>Total planned</span><span></span><b>${total ? peso(total) : '—'}</b></div>`
+    + (noCost ? `<p class="note">${noCost} planned item${noCost > 1 ? 's have' : ' has'} no cost yet. Select one in Edit farm and enter its cost.</p>` : '');
+  const items = world.list().filter((i) => !SKIP_LIST.has(i.type) && statusOf(i) !== 'existing');
+  const groups = [...PHASES.map((p) => [p.label, items.filter((i) => statusOf(i) !== 'idea' && phaseOf(i) === p.key)]), ['Ideas', items.filter((i) => statusOf(i) === 'idea')]];
+  $('projects').innerHTML = groups.filter(([, a]) => a.length).map(([l, a]) =>
+    `<h4>${l}</h4>` + a.map((i) => `<button data-id="${i.id}"><span class="sw" style="background:${hex(STATUS[statusOf(i)].color)}"></span>${esc(world.nameOf(i))}<em>${i.cost ? peso(i.cost) : ''}</em></button>`).join('')).join('');
+  const key = plan.color === 'phase' ? [['Existing', STATUS.existing.color], ...PHASES.map((p) => [p.label, p.color])]
+    : plan.color === 'status' ? STATUSES.map((s) => [s.label, s.color]) : [];
+  $('legend').innerHTML = key.map(([l, c]) => `<span><i style="background:${hex(c)}"></i>${l}</span>`).join('');
+}
+document.querySelectorAll('#colorBy button').forEach((b) => b.addEventListener('click', () => {
+  plan.color = b.dataset.c;
+  document.querySelectorAll('#colorBy button').forEach((x) => x.classList.toggle('on', x === b));
+  applyPlan(); planPanel();
+}));
+$('timeline').addEventListener('input', (e) => {
+  plan.upTo = +e.target.value;
+  $('timelineV').textContent = TIMELINE[plan.upTo];
+  applyPlan();
+  editor.deselectHidden();
+});
+$('projects').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-id]');
+  const i = b && world.items.get(+b.dataset.id);
+  if (!i) return;
+  const [fw] = TYPES[i.type].footprint(i.dims || {});
+  const d = Math.max(25, fw * 1.6);
+  goTo(V(i.x + d * 0.6, d * 0.7, i.z + d), V(i.x, 0, i.z));
+  showInfo(i);
+});
+function showInfo(i) {
+  if (!i) return;
+  $('iT').textContent = world.nameOf(i);
+  const bits = [STATUS[statusOf(i)].label];
+  if (statusOf(i) !== 'existing') bits.push(PHASE[phaseOf(i)]?.label);
+  if (i.cost) bits.push(peso(i.cost));
+  $('iD').textContent = `${bits.filter(Boolean).join(' · ')}. ${i.notes ? i.notes + ' ' : ''}${TYPES[i.type].info}`;
 }
 function view(name) {
   if (['house', 'aisle', 'cut'].includes(name) && !focusHouse()) { $('iT').textContent = 'No broiler house yet'; $('iD').textContent = 'Add one in the editor.'; return; }
@@ -194,27 +267,37 @@ $('cur').addEventListener('input', (e) => {
 });
 
 // ---------- editor ----------
+// The measure tool listens first, so a tap while measuring never selects or moves anything.
+const measure = createMeasure({
+  scene, camera, dom: renderer.domElement,
+  ui: { toggle: $('tMeasure'), chip: $('measureChip'), readout: $('measureV'), undo: $('mUndo'), clear: $('mClear') },
+});
 const editor = createEditor({
-  camera, controls, dom: renderer.domElement, world, ring: site.ring, defaults: defaultLayout,
+  camera, controls, dom: renderer.domElement, stage, world, ring: site.ring, defaults: defaultLayout,
   ui: {
     toggle: $('tEdit'), tools: $('edTools'), hint: $('edHint'), selected: $('edSel'), selType: $('edType'),
     name: $('edName'), dims: $('edDims'), readout: $('edReadout'), addType: $('edAddType'), add: $('edAdd'),
     save: $('edSave'), saveStatus: $('edSaveStat'), download: $('edDownload'),
     rotL: $('edRotL'), rotR: $('edRotR'), rot90: $('edRot90'), dup: $('edDup'), del: $('edDel'), clearTrees: $('edTrees'),
     undo: $('edUndo'), redo: $('edRedo'), reset: $('edReset'), copy: $('edCopy'), out: $('edOut'),
+    actions: $('edActions'), multi: $('edMulti'), multiTitle: $('edMultiTitle'), multiList: $('edMultiList'),
+    multiReadout: $('edMultiReadout'), multiCost: $('edMultiCost'), mStatus: $('edMStatus'), mPhase: $('edMPhase'),
+    status: $('edStatus'), phase: $('edPhase'), cost: $('edCost'), notes: $('edNotes'),
+    box: $('selbox'), boxTrees: $('edBoxTrees'), deselect: $('edDeselect'), selAll: $('edSelAll'),
   },
   onChange() {
     syncHouses();
     facts();
+    applyPlan();
+    planPanel();
     tags.hidden = editor?.on;
     showSet(active);
   },
   onSelect(item) {
     if (item?.type === 'broilerHouse') focus = item;
-    if (!item) return;
-    $('iT').textContent = world.nameOf(item);
-    $('iD').textContent = TYPES[item.type].info;
+    showInfo(item);
   },
+  busy: () => measure.on,
 });
 $('tEdit').addEventListener('click', () => {
   const on = !editor.on;
@@ -223,6 +306,8 @@ $('tEdit').addEventListener('click', () => {
 });
 onDay();
 facts();
+applyPlan();
+planPanel();
 showSet('farm');
 editor.setSaved({ isDirty: !!draft?.dirty, at: draft && !draft.dirty ? draft.at : 0, where: '' });
 
@@ -233,7 +318,7 @@ loadSaved().then((cloud) => {
   world.load(cloud.items);
   editor.setSaved({ isDirty: false, at: cloud.savedAt, where: 'cloud' });
   editor.refresh();
-  syncHouses(); facts(); showSet(active);
+  syncHouses(); facts(); applyPlan(); planPanel(); showSet(active);
 });
 
 // ---------- resize + loop ----------

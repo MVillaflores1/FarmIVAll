@@ -6,7 +6,8 @@ import trees from '../data/trees.json';
 export function defaultLayout() {
   const out = [];
   const [cx, cz] = ZONES.poultry.center;
-  const at = (type, x, z, extra = {}) => out.push({ type, x: cx + x, z: cz + z, ...extra });
+  // Everything in the poultry zone starts as a Phase 1 plan.
+  const at = (type, x, z, extra = {}) => out.push({ type, x: cx + x, z: cz + z, status: 'planned', phase: 1, ...extra });
   // A straight piece between two zone-local points (roads, pipes, fences).
   const run = (type, a, b, dims = {}) => {
     const dx = b[0] - a[0], dz = b[1] - a[1];
@@ -45,14 +46,14 @@ export function defaultLayout() {
 
   // Existing buildings (swine) and the planned corral (cattle), in farm coordinates.
   ZONES.swine.buildings.forEach((b, i) => out.push({
-    type: i === 0 ? 'piggery' : 'building', x: b.at[0], z: b.at[1], dims: { w: b.size[0], d: b.size[1] }, name: b.name,
+    type: i === 0 ? 'piggery' : 'building', x: b.at[0], z: b.at[1], dims: { w: b.size[0], d: b.size[1] }, name: b.name, status: 'existing',
   }));
   const yard = ZONES.swine.buildings[0].at;
-  out.push({ type: 'gravelPad', x: yard[0] + 10, z: yard[1] - 6, dims: { w: 70, d: 30 }, name: 'Farmyard' });
+  out.push({ type: 'gravelPad', x: yard[0] + 10, z: yard[1] - 6, dims: { w: 70, d: 30 }, name: 'Farmyard', status: 'existing' });
   const ring = ZONES.cattle.corralPx.map(px);
   const xs = ring.map((p) => p[0]), zz = ring.map((p) => p[1]);
   out.push({
-    type: 'corral', name: 'Cattle corral (placeholder)',
+    type: 'corral', name: 'Cattle corral (placeholder)', status: 'planned', phase: 2,
     x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zz) + Math.max(...zz)) / 2,
     dims: { w: +(Math.max(...xs) - Math.min(...xs)).toFixed(1), d: +(Math.max(...zz) - Math.min(...zz)).toFixed(1) },
   });
@@ -62,7 +63,7 @@ export function defaultLayout() {
   for (let i = 0; i < road.length - 1; i++) {
     const [a, b] = [road[i], road[i + 1]];
     const dx = b[0] - a[0], dz = b[1] - a[1];
-    out.push({ type: 'roadSegment', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, ry: Math.round(Math.atan2(-dz, dx) * 1800 / Math.PI) / 10, dims: { length: +(Math.hypot(dx, dz) + 3).toFixed(1), width: 4 }, name: 'Farm road' });
+    out.push({ type: 'roadSegment', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, ry: Math.round(Math.atan2(-dz, dx) * 1800 / Math.PI) / 10, dims: { length: +(Math.hypot(dx, dz) + 3).toFixed(1), width: 4 }, name: 'Farm road', status: 'planned', phase: 1 });
   }
 
   // Trees detected from the satellite image.

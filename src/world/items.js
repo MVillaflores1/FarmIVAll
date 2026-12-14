@@ -20,6 +20,7 @@ function createTreePool(scene, capacity) {
     crown.setColorAt(i, c.setHSL(0.27 + (i % 7) * 0.01, 0.45, 0.22 + (i % 5) * 0.025));
   }
   [trunk, crown].forEach((m) => { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); });
+  const base = (i) => c.setHSL(0.27 + (i % 7) * 0.01, 0.45, 0.22 + (i % 5) * 0.025);
   const dirty = () => { trunk.instanceMatrix.needsUpdate = crown.instanceMatrix.needsUpdate = true; crown.computeBoundingSphere(); };
 
   function set(i, item) {
@@ -33,7 +34,8 @@ function createTreePool(scene, capacity) {
     crown,
     add(item) { const i = free.pop(); if (i === undefined) return -1; owner[i] = item.id; set(i, item); return i; },
     set(i, item) { if (i >= 0) set(i, item); },
-    remove(i) { if (i < 0) return; owner[i] = null; park(i); free.push(i); dirty(); },
+    remove(i) { if (i < 0) return; owner[i] = null; park(i); crown.setColorAt(i, base(i)); crown.instanceColor.needsUpdate = true; free.push(i); dirty(); },
+    highlight(i, on) { if (i < 0) return; crown.setColorAt(i, on ? c.set(0x4aa3ff) : base(i)); crown.instanceColor.needsUpdate = true; },
     owner: (i) => owner[i],
   };
 }
@@ -70,7 +72,15 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     );
     outline.visible = false;
     g.add(outline);
-    Object.assign(item, { group: g, hit, outline });
+    // Translucent block used when the plan colors items by status or phase.
+    const th = Math.max(T.height, 0.6);
+    const tint = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.4, th, fd + 0.4),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.35, depthWrite: false }));
+    tint.position.y = th / 2;
+    tint.visible = false;
+    tint.renderOrder = 2;
+    g.add(tint);
+    Object.assign(item, { group: g, hit, outline, tint });
   }
 
   function unbuild(item) {
@@ -78,9 +88,9 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     root.remove(item.group);
     item.group.traverse((o) => {
       o.geometry?.dispose();
-      if (o === item.outline || o === item.hit) o.material.dispose();
+      if (o === item.outline || o === item.hit || o === item.tint) o.material.dispose();
     });
-    item.group = item.hit = item.outline = item.handle = null;
+    item.group = item.hit = item.outline = item.tint = item.handle = null;
   }
 
   const api = {
@@ -105,11 +115,15 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     clear() { [...items.keys()].forEach(api.remove); nextId = 1; },
     load(list) { api.clear(); list.forEach((d) => api.add(d)); },
     serialize() {
-      return [...items.values()].map(({ id, type, x, z, ry, dims, name }) => {
+      return [...items.values()].map(({ id, type, x, z, ry, dims, name, status, phase, cost, notes }) => {
         const o = { id, type, x: +x.toFixed(2), z: +z.toFixed(2) };
         if (ry) o.ry = +(+ry).toFixed(1);
         if (dims && Object.keys(dims).length) o.dims = dims;
         if (name) o.name = name;
+        if (status) o.status = status;
+        if (phase) o.phase = phase;
+        if (cost) o.cost = cost;
+        if (notes) o.notes = notes;
         return o;
       });
     },
@@ -132,6 +146,14 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
         .map(([x, z]) => [item.x + x * c + z * s, item.z - x * s + z * c]);
     },
     nameOf: (item) => item.name || TYPES[item.type].label,
+    // Selection look for trees (other items use their outline).
+    highlight(item, on) { if (TYPES[item.type].pooled) pool.highlight(item.slot, on); },
+    // Color an item's plan block, or hide it with null.
+    tint(item, color) {
+      if (!item.tint) return;
+      item.tint.visible = color != null;
+      if (color != null) item.tint.material.color.set(color);
+    },
   };
   return api;
 }
