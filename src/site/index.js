@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { SITE, px } from '../config/site.js';
 import { V } from '../shared/helpers.js';
-import { FM, fmat, road, fence } from '../shared/build.js';
-import trees from '../data/trees.json';
+import { FM, fmat, fence } from '../shared/build.js';
 
 // Ground, satellite underlay, boundary fence, main gate, farm road, trees and sunlight.
 export function buildSite(scene) {
@@ -77,29 +76,9 @@ export function buildSite(scene) {
   bar.position.set(gate[0], 2.9, gate[1]);
   scene.add(bar);
 
-  // Farm road.
-  const pts = SITE.roadPx.map(px);
-  for (let i = 0; i < pts.length - 1; i++) road(scene, pts[i], pts[i + 1], 4, FM.gravel);
-
-  // Trees detected from the satellite image.
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.25, 1, 6), fmat(0x6b4f33), trees.length);
-  const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), fmat(0xffffff, { flatShading: true }), trees.length);
-  const d = new THREE.Object3D(), c = new THREE.Color();
-  trees.forEach(([x, z, size], i) => {
-    const h = size * 0.9;
-    d.position.set(x, h * 0.35, z); d.scale.set(1, h * 0.7, 1); d.rotation.set(0, 0, 0); d.updateMatrix();
-    trunk.setMatrixAt(i, d.matrix);
-    d.position.set(x, h * 0.75, z); d.scale.set(size * 0.55, size * 0.5, size * 0.55); d.rotation.y = i; d.updateMatrix();
-    crown.setMatrixAt(i, d.matrix);
-    crown.setColorAt(i, c.setHSL(0.27 + (i % 7) * 0.01, 0.45, 0.22 + (i % 5) * 0.025));
-  });
-  [trunk, crown].forEach((m) => { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
-
   const parts = [
     ['Farm boundary', V(...xz(ring[0], 2)), `The 22-acre (about 8.9 ha) boundary traced from your satellite screenshot, with a post-and-wire fence along it.`],
     ['Main gate', V(gate[0], 3.5, gate[1]), 'Assumed main entrance at the southeast tip, off the public road. One controlled entrance makes biosecurity easier.'],
-    ['Farm road', V(...xz(pts[3], 1)), 'Assumed gravel road from the gate along the northeast side to the existing buildings and the poultry zone.'],
-    ['Tree crops', V(...xz(px([600, 560]), 6)), 'Trees placed where the satellite image shows tree crowns, including the planted rows in the southern part. Trees inside the poultry zone footprint are left out (they would need clearing).'],
   ];
   return {
     ring,

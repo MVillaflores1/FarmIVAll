@@ -61,3 +61,18 @@ dd { margin: 0; font-weight: 600; }
 dd.ok { color: #1d8a5a; } dd.warn { color: #b87800; } dd.bad { color: var(--red); }
 #edOut { width: 100%; margin-top: 10px; font: 13px/1.4 ui-monospace, monospace; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; padding: 8px; }
 [hidden] { display: none !important; }
+
+.addrow { display: flex; gap: 8px; margin-top: 12px; }
+.addrow select { flex: 1; min-height: 44px; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; padding: 0 8px; }
+.addrow button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--tarp); color: #fff; font-weight: 600; cursor: pointer; }
+.fld { display: grid; gap: 4px; font-size: 14px; font-weight: 600; margin: 8px 0; }
+.fld input, .dims input { min-height: 40px; font-size: 16px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; padding: 0 8px; width: 100%; }
+.dims { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.dims label { display: grid; gap: 4px; font-size: 13px; color: var(--mute); }
+.tg button.danger { border-color: var(--red); color: var(--red); }
+.tg button:disabled { opacity: .4; cursor: default; }
+.sep { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (min-width: 901px) { aside { max-height: min(78vh, 760px); overflow-y: auto; padding-right: 4px; } }
+.editing #editor { order: -1; }
+.editing #parts { display: none; }

@@ -17,17 +17,28 @@ Fly from the whole property down into a single broiler house, walk its aisle, cu
 
 The boundary corners were traced in pixels from a 1143 × 706 satellite screenshot. The scale (**0.66 m per pixel**) comes from setting the boundary's area equal to 22 acres. Everything else (houses, roads, buildings) is placed in real metres on top of that.
 
-## Moving houses (layout editor)
+## Editing the farm
 
-Turn on **Move houses** in the side panel, then:
+Everything on the farm is an editable item: broiler houses, the piggery, corrals and cattle sheds, buildings, water tanks, pumps, solar rows, generators, roads, pipes, fences, gates, gravel pads and every tree. Only the property boundary and main gate are fixed.
 
-- **Tap a house** to select it and **drag** it across the ground (snaps to 0.5 m)
-- **Rotate** in 15° steps (buttons, or `R` / `Shift+R`) or turn 90°
-- Outlines show at a glance: blue = selected, amber = closer than the recommended gap to another house, red = overlapping or outside the farm boundary
-- The panel reads out position, rotation, whether the house is inside the boundary and the clear gap to the nearest house
-- The layout is kept in your browser. **Copy layout** gives `housePositions` lines to paste into `src/config/poultry.js` so the layout becomes the default for everyone.
+Turn on **Edit farm** in the side panel, then:
 
-Roads, pipes and the zone fence don't follow a moved house yet.
+- **Tap** anything to select it and **drag** to move it (snaps to 0.5 m)
+- **Rotate** in 15° steps or turn 90° (`R` / `Shift+R`)
+- **Rename** it and set its **size** (length, width, or tree size)
+- **Duplicate** (`Ctrl+D`) or **Delete** (`Delete` key)
+- **Add** a new item from the menu; it appears where the camera is looking
+- **Clear trees under it** removes trees inside a building's footprint
+- **Undo / Redo** (`Ctrl+Z` / `Ctrl+Shift+Z`) and **Reset farm**
+- Outlines: blue = selected, amber = broiler houses closer than the recommended wall-to-wall gap, red = overlapping another item or outside the boundary
+
+Outside edit mode, tapping anything shows what it is.
+
+Edits are saved in your browser. **Copy layout** gives the whole farm as JSON. Paste it into `src/data/layout.json` and commit it, and that becomes the starting layout for everyone. Layout load order: browser edits, then `src/data/layout.json`, then the defaults built from `src/config/`.
+
+### Adding a new kind of item
+
+Item types live with their zone: `src/site/types.js` (buildings, utilities, access, trees), `src/zones/poultry/types.js`, `src/zones/swine/types.js` and `src/zones/cattle/types.js`. Each type has a label, a menu group, default dimensions, a footprint and a `build(group, dims)` function that draws it centered on the origin. Add one there and it appears in the Add menu.
 
 ## Changing things
 
@@ -61,7 +72,10 @@ The build uses relative paths, so `dist/` can be hosted on GitHub Pages or any s
 index.html                 page shell and control panel
 src/
   main.js                  renderer, camera views, marker sets, UI, render loop
-  editor/layout.js         drag/rotate houses, boundary and spacing checks
+  catalog.js               every placeable item type, gathered from the zones
+  world/items.js           the live farm: items, trees (instanced), picking, footprints
+  world/defaults.js        starting layout built from the config
+  editor/editor.js         select, move, rotate, resize, add, delete, undo, checks
   styles.css
   config/
     site.js                boundary, gate, road, zone placement
@@ -70,12 +84,14 @@ src/
     helpers.js             mesh, beam and instancing helpers, cutaway plane
     materials.js           house materials
     build.js               site materials, buildings, roads, pads, fences
-  site/index.js            ground, satellite underlay, boundary, gate, road, trees, sun
+  site/index.js            ground, satellite underlay, boundary, main gate, sun
+  site/types.js            buildings, utilities, roads, fences, pipes, trees
   zones/
-    poultry/               zone.js, structure, equipment, flock, airflow, parts
-    swine/index.js         existing buildings (placeholder)
-    cattle/index.js        future corral (placeholder)
+    poultry/               types, structure, equipment, flock, airflow, parts
+    swine/types.js         piggery
+    cattle/types.js        corral, cattle shed
   data/trees.json          tree positions detected from the satellite image
+  data/layout.json         optional committed layout (null = use the defaults)
 ```
 
 ## Next steps

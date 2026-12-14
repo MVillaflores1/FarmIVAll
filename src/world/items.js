@@ -1,0 +1,137 @@
+import * as THREE from 'three';
+import { TYPES } from '../catalog.js';
+import { fmat } from '../shared/build.js';
+
+const rad = THREE.MathUtils.degToRad;
+
+// Trees are drawn as two instanced meshes with spare slots, so hundreds stay cheap.
+function createTreePool(scene, capacity) {
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.25, 1, 6), fmat(0x6b4f33), capacity);
+  const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), fmat(0xffffff, { flatShading: true }), capacity);
+  const d = new THREE.Object3D(), c = new THREE.Color();
+  const free = [], owner = new Array(capacity).fill(null);
+  for (let i = capacity - 1; i >= 0; i--) free.push(i);
+  const park = (i) => {
+    d.position.set(0, -9999, 0); d.scale.setScalar(0.001); d.rotation.set(0, 0, 0); d.updateMatrix();
+    trunk.setMatrixAt(i, d.matrix); crown.setMatrixAt(i, d.matrix);
+  };
+  for (let i = 0; i < capacity; i++) {
+    park(i);
+    crown.setColorAt(i, c.setHSL(0.27 + (i % 7) * 0.01, 0.45, 0.22 + (i % 5) * 0.025));
+  }
+  [trunk, crown].forEach((m) => { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); });
+  const dirty = () => { trunk.instanceMatrix.needsUpdate = crown.instanceMatrix.needsUpdate = true; crown.computeBoundingSphere(); };
+
+  function set(i, item) {
+    const size = item.dims?.size ?? 5, h = size * 0.9;
+    d.rotation.set(0, 0, 0);
+    d.position.set(item.x, h * 0.35, item.z); d.scale.set(1, h * 0.7, 1); d.updateMatrix(); trunk.setMatrixAt(i, d.matrix);
+    d.position.set(item.x, h * 0.75, item.z); d.scale.set(size * 0.55, size * 0.5, size * 0.55); d.rotation.y = i; d.updateMatrix(); crown.setMatrixAt(i, d.matrix);
+    dirty();
+  }
+  return {
+    crown,
+    add(item) { const i = free.pop(); if (i === undefined) return -1; owner[i] = item.id; set(i, item); return i; },
+    set(i, item) { if (i >= 0) set(i, item); },
+    remove(i) { if (i < 0) return; owner[i] = null; park(i); free.push(i); dirty(); },
+    owner: (i) => owner[i],
+  };
+}
+
+// The farm's editable items: every building, utility, road, fence and tree.
+export function createWorld(scene, { treeCapacity = 3000 } = {}) {
+  const root = new THREE.Group();
+  scene.add(root);
+  const pool = createTreePool(scene, treeCapacity);
+  const items = new Map();
+  let nextId = 1;
+
+  const dimsOf = (item) => ({ ...(TYPES[item.type].dims || {}), ...(item.dims || {}) });
+
+  function build(item) {
+    const T = TYPES[item.type];
+    item.dims = dimsOf(item);
+    if (T.pooled) { item.slot = pool.add(item); return; }
+    const g = new THREE.Group();
+    g.position.set(item.x, 0, item.z);
+    g.rotation.y = rad(item.ry || 0);
+    root.add(g);
+    g.updateMatrixWorld(true);
+    item.handle = T.build(g, item.dims) || null;
+    const [fw, fd] = T.footprint(item.dims);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(fw, T.height, fd), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.y = T.height / 2;
+    hit.userData.itemId = item.id;
+    g.add(hit);
+    const fx = fw / 2, fz = fd / 2;
+    const outline = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints([[-fx, -fz], [fx, -fz], [fx, fz], [-fx, fz]].map(([x, z]) => new THREE.Vector3(x, 0.35, z))),
+      new THREE.LineBasicMaterial({ color: 0xffffff }),
+    );
+    outline.visible = false;
+    g.add(outline);
+    Object.assign(item, { group: g, hit, outline });
+  }
+
+  function unbuild(item) {
+    if (TYPES[item.type].pooled) { pool.remove(item.slot); return; }
+    root.remove(item.group);
+    item.group.traverse((o) => {
+      o.geometry?.dispose();
+      if (o === item.outline || o === item.hit) o.material.dispose();
+    });
+    item.group = item.hit = item.outline = item.handle = null;
+  }
+
+  const api = {
+    root,
+    items,
+    add(data) {
+      if (!TYPES[data.type]) return null;
+      const item = { ...data, id: data.id ?? nextId };
+      nextId = Math.max(nextId, item.id + 1);
+      items.set(item.id, item);
+      build(item);
+      return item;
+    },
+    remove(id) { const it = items.get(id); if (!it) return; unbuild(it); items.delete(id); },
+    rebuild(item) { unbuild(item); build(item); },
+    move(item) {
+      if (TYPES[item.type].pooled) { pool.set(item.slot, item); return; }
+      item.group.position.set(item.x, 0, item.z);
+      item.group.rotation.y = rad(item.ry || 0);
+      item.group.updateMatrixWorld(true);
+    },
+    clear() { [...items.keys()].forEach(api.remove); nextId = 1; },
+    load(list) { api.clear(); list.forEach((d) => api.add(d)); },
+    serialize() {
+      return [...items.values()].map(({ id, type, x, z, ry, dims, name }) => {
+        const o = { id, type, x: +x.toFixed(2), z: +z.toFixed(2) };
+        if (ry) o.ry = +(+ry).toFixed(1);
+        if (dims && Object.keys(dims).length) o.dims = dims;
+        if (name) o.name = name;
+        return o;
+      });
+    },
+    list: (type) => [...items.values()].filter((i) => !type || i.type === type),
+    // Nearest item under a ray. Trees are optional because there are many of them.
+    pick(ray, withTrees) {
+      const hits = ray.intersectObjects([...items.values()].filter((i) => i.hit).map((i) => i.hit), false);
+      let best = hits[0] ? { d: hits[0].distance, id: hits[0].object.userData.itemId } : null;
+      if (withTrees) {
+        const t = ray.intersectObject(pool.crown, false)[0];
+        if (t && (!best || t.distance < best.d)) best = { d: t.distance, id: pool.owner(t.instanceId) };
+      }
+      return best ? items.get(best.id) : null;
+    },
+    // World-space [x, z] corners of an item's footprint.
+    corners(item) {
+      const [fw, fd] = TYPES[item.type].footprint(dimsOf(item));
+      const a = rad(item.ry || 0), c = Math.cos(a), s = Math.sin(a);
+      return [[-fw / 2, -fd / 2], [fw / 2, -fd / 2], [fw / 2, fd / 2], [-fw / 2, fd / 2]]
+        .map(([x, z]) => [item.x + x * c + z * s, item.z - x * s + z * c]);
+    },
+    nameOf: (item) => item.name || TYPES[item.type].label,
+  };
+  return api;
+}

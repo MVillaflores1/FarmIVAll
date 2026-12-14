@@ -12,7 +12,7 @@
 <header>
   <div>
     <h1>FarmIVAll · 22-acre farm</h1>
-    <p>Poultry, swine and cattle on one site. Fly from the whole farm into a broiler house: drag to orbit, scroll or pinch to zoom, tap a number to learn what it is.</p>
+    <p>Poultry, swine and cattle on one site. Drag to orbit, scroll or pinch to zoom, tap anything to see what it is, and turn on Edit farm to move, add or remove anything.</p>
   </div>
 </header>
 
@@ -34,7 +34,6 @@
     <div class="card" id="info" aria-live="polite">
       <div id="sets" class="seg">
         <button data-s="farm" class="on">Farm</button>
-        <button data-s="poultry">Poultry zone</button>
         <button data-s="house">House</button>
       </div>
       <h3 id="iT">Whole farm</h3>
@@ -43,20 +42,37 @@
     </div>
 
     <div class="card" id="editor">
-      <h2>Layout editor</h2>
-      <div class="tg"><button id="tEdit" aria-pressed="false">Move houses</button></div>
-      <p class="note" id="edStatus">Turn on editing to move houses.</p>
+      <h2>Edit the farm</h2>
+      <div class="tg"><button id="tEdit" aria-pressed="false">Edit farm</button></div>
       <div id="edTools" hidden>
-        <dl id="edReadout"></dl>
-        <div class="tg">
-          <button id="edRotL" title="Rotate left (R)">⟲ 15°</button>
-          <button id="edRotR" title="Rotate right (Shift+R)">⟳ 15°</button>
-          <button id="edRot90">Turn 90°</button>
-          <button id="edReset">Reset</button>
+        <div class="addrow">
+          <label for="edAddType" class="sr">Item to add</label>
+          <select id="edAddType"></select>
+          <button id="edAdd">Add</button>
+        </div>
+        <p class="note" id="edHint">Tap anything to select it, then drag to move. Use Add to place something new where the camera is looking.</p>
+        <div id="edSel" hidden>
+          <p class="note" id="edType"></p>
+          <label class="fld">Name<input id="edName" type="text" maxlength="60"></label>
+          <div id="edDims" class="dims"></div>
+          <dl id="edReadout"></dl>
+          <div class="tg">
+            <button id="edRotL" title="Rotate left (R)">⟲ 15°</button>
+            <button id="edRotR" title="Rotate right (Shift+R)">⟳ 15°</button>
+            <button id="edRot90">Turn 90°</button>
+            <button id="edDup" title="Duplicate (Ctrl+D)">Duplicate</button>
+            <button id="edTrees">Clear trees under it</button>
+            <button id="edDel" class="danger" title="Delete key">Delete</button>
+          </div>
+        </div>
+        <div class="tg sep">
+          <button id="edUndo" title="Ctrl+Z">Undo</button>
+          <button id="edRedo" title="Ctrl+Shift+Z">Redo</button>
+          <button id="edReset">Reset farm</button>
           <button id="edCopy">Copy layout</button>
         </div>
-        <textarea id="edOut" rows="6" hidden readonly aria-label="Layout to paste into src/config/poultry.js"></textarea>
-        <p class="note">Outline colors: blue selected, amber closer than the recommended gap, red overlapping or outside the boundary. Your layout is kept in this browser. Copy layout gives the lines to paste into <code>housePositions</code> in <code>src/config/poultry.js</code>.</p>
+        <textarea id="edOut" rows="4" hidden readonly aria-label="Layout to paste into src/data/layout.json"></textarea>
+        <p class="note">Outlines: blue selected, amber houses closer than the recommended gap, red overlapping or outside the boundary. Edits are kept in this browser; Copy layout gives JSON to paste into <code>src/data/layout.json</code> to make it the default.</p>
       </div>
     </div>
 

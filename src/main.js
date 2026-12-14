@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './styles.css';
 import { SITE, ZONES } from './config/site.js';
-import { HOUSE as H, D, FLOCK, POULTRY_ZONE, PAES_SPACE } from './config/poultry.js';
+import { HOUSE as H, D, FLOCK, PAES_SPACE } from './config/poultry.js';
 import { V, cutPlane } from './shared/helpers.js';
+import { TYPES } from './catalog.js';
 import { buildSite } from './site/index.js';
-import { buildPoultryZone } from './zones/poultry/zone.js';
-import { buildSwineZone } from './zones/swine/index.js';
-import { buildCattleZone } from './zones/cattle/index.js';
-import { createLayoutEditor } from './editor/layout.js';
+import { createWorld } from './world/items.js';
+import { defaultLayout } from './world/defaults.js';
+import { houseParts } from './zones/poultry/parts.js';
+import { createEditor, loadSaved } from './editor/editor.js';
+import savedLayout from './data/layout.json';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage');
@@ -33,61 +35,72 @@ controls.autoRotateSpeed = 0.5;
 
 // ---------- build the farm ----------
 const site = buildSite(scene);
-const poultry = buildPoultryZone(scene, ZONES.poultry.center);
-const swineParts = buildSwineZone(scene);
-const cattleParts = buildCattleZone(scene);
-const houses = poultry.houses;
+const world = createWorld(scene);
+// Layout priority: this browser's saved edits, then src/data/layout.json, then the config defaults.
+world.load(loadSaved() || (Array.isArray(savedLayout) ? savedLayout : null) || defaultLayout());
+const zoneCenter = V(ZONES.poultry.center[0], 0, ZONES.poultry.center[1]);
 
-const sets = {
-  farm: [
-    ...site.parts,
-    ['Poultry zone', poultry.center.clone().setY(14), `${POULTRY_ZONE.houses} broiler houses of ${FLOCK.heads.toLocaleString()} heads with their own fence, gate, water, power and feed store. Placed in the open west lobe, about 120 m from the existing buildings.`],
-    ...swineParts,
-    ...cattleParts,
-  ],
-  poultry: poultry.parts,
-  house: poultry.houseParts,
-};
+const houseItems = () => world.list('broilerHouse');
+const houses = () => houseItems().map((i) => i.handle);
 
 // ---------- facts ----------
-const ha = SITE.acres * 0.404686;
-const facts = [
-  ['Farm', `${SITE.acres} acres (${ha.toFixed(1)} ha)`],
-  ['Broiler houses', `${POULTRY_ZONE.houses} × ${FLOCK.heads.toLocaleString()} heads`],
-  ['Birds per cycle', (POULTRY_ZONE.houses * FLOCK.heads).toLocaleString()],
-  ['Each house', `${D.length} m × ${H.width} m, ${Math.round(D.bedArea)} m² of beds`],
-  ['PAES space', `${PAES_SPACE.over4Weeks} m² / 100 birds → fits ${D.capacity.toLocaleString()}`],
-  ['Swine', 'Existing building, details later'],
-  ['Cattle', 'Corral planned, placeholder'],
-];
-$('facts').innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+function facts() {
+  const n = houseItems().length;
+  const count = (t) => world.list(t).length;
+  const rows = [
+    ['Farm', `${SITE.acres} acres (${(SITE.acres * 0.404686).toFixed(1)} ha)`],
+    ['Broiler houses', `${n} × ${FLOCK.heads.toLocaleString()} heads`],
+    ['Birds per cycle', (n * FLOCK.heads).toLocaleString()],
+    ['Each house', `${D.length} m × ${H.width} m, ${Math.round(D.bedArea)} m² of beds`],
+    ['PAES space', `${PAES_SPACE.over4Weeks} m² / 100 birds → fits ${D.capacity.toLocaleString()}`],
+    ['Piggeries', String(count('piggery'))],
+    ['Corrals / cattle sheds', `${count('corral')} / ${count('cattleShed')}`],
+    ['Solar rows', String(count('solarRow'))],
+    ['Trees', String(count('tree'))],
+  ];
+  $('facts').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+}
 
-// ---------- hotspots ----------
-const tags = $('tags'), list = $('parts');
-// A marker's 4th entry, when present, is the object its position is relative to.
+// ---------- markers ----------
+// A marker is [name, point, info, object?]; with an object, the point is in that object's local space.
 const worldOf = (p, out) => (p[3] ? p[3].localToWorld(out.copy(p[1])) : out.copy(p[1]));
-let active = 'farm', tagEls = [], listEls = [];
-const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+let focus = null;   // the broiler house the House views and markers use
+const focusHouse = () => (focus && world.items.has(focus.id) ? focus : (focus = houseItems()[0] || null));
+
+const sets = {
+  farm: () => [
+    ...site.parts,
+    ...world.list().filter((i) => TYPES[i.type].marker && i.group)
+      .map((i) => [world.nameOf(i), V(0, TYPES[i.type].height + 1, 0), TYPES[i.type].info, i.group]),
+  ],
+  house: () => {
+    const h = focusHouse();
+    return h ? houseParts(V(0, 0, 0)).map((p) => [...p, h.group]) : [];
+  },
+};
+const tags = $('tags'), list = $('parts');
+let active = 'farm', parts = [], tagEls = [], listEls = [];
 function showSet(name) {
   active = name;
-  const parts = sets[name];
+  parts = sets[name]();
   tags.innerHTML = parts.map((p, i) => `<button class="tag" data-i="${i}" aria-label="${esc(p[0])}">${i + 1}</button>`).join('');
   list.innerHTML = parts.map((p, i) => `<button data-i="${i}">${i + 1}. ${esc(p[0])}</button>`).join('');
   tagEls = [...tags.children];
   listEls = [...list.children];
   document.querySelectorAll('#sets button').forEach((b) => b.classList.toggle('on', b.dataset.s === name));
-  $('iT').textContent = { farm: 'Whole farm', poultry: 'Poultry zone', house: houses[poultry.mid].name }[name];
-  $('iD').textContent = 'Tap a number on the model or pick one below.';
+  $('iT').textContent = name === 'farm' ? 'Whole farm' : (focusHouse() ? world.nameOf(focusHouse()) : 'No broiler house yet');
+  $('iD').textContent = parts.length ? 'Tap a number, or tap anything on the model, to see what it is.' : 'Add a broiler house in the editor first.';
 }
 function pick(i, fly) {
-  const p = sets[active][i];
+  const p = parts[i];
   tagEls.forEach((e, j) => e.classList.toggle('on', j === i));
   listEls.forEach((e, j) => e.classList.toggle('on', j === i));
   $('iT').textContent = p[0];
   $('iD').textContent = p[2];
   if (fly) {
     const t = worldOf(p, new THREE.Vector3());
-    const dist = active === 'house' ? 9 : active === 'poultry' ? 30 : 90;
+    const dist = active === 'house' ? 9 : 60;
     const d = camera.position.clone().sub(controls.target).normalize().multiplyScalar(dist);
     goTo(t.clone().add(d).setY(Math.max(1.4, t.y + dist * 0.35)), t);
   }
@@ -101,31 +114,29 @@ let tween = null;
 function goTo(pos, target) {
   tween = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: target, k: 0 };
 }
-const c = poultry.center;
 const add = (v, x, y, z) => v.clone().add(V(x, y, z));
-const midG = () => houses[poultry.mid].group;
-const inHouse = (x, y, z) => midG().localToWorld(V(x, y, z));   // follows the house if it is moved or turned
+const inHouse = (x, y, z) => focusHouse().group.localToWorld(V(x, y, z));   // follows the house wherever it is
 const views = {
   farm: () => [V(80, 330, 470), V(0, 0, 10), false, 'farm'],
   top: () => [V(0.1, 720, 0.1), V(0, 0, 0), false, 'farm'],
-  zone: () => [add(c, 95, 75, 115), add(c, 0, 0, 0), false, 'poultry'],
+  zone: () => [add(zoneCenter, 95, 75, 115), zoneCenter.clone(), false, 'farm'],
   house: () => [inHouse(36, 16, 40), inHouse(0, 2, 0), false, 'house'],
   aisle: () => [inHouse(-D.hl + 1, 1.7, 0), inHouse(4, 1.2, 0), false, 'house'],
   cut: () => [inHouse(16, 7, 13), inHouse(-3, 2.2, 0), true, 'house'],
 };
 const viewBtns = [...document.querySelectorAll('#views button')];
 const qTmp = new THREE.Quaternion();
-function setCut(onCut) {
-  // Cut the selected house across its middle and hide the others while cut.
-  if (onCut) {
-    midG().getWorldQuaternion(qTmp);
-    cutPlane.setFromNormalAndCoplanarPoint(V(-1, 0, 0).applyQuaternion(qTmp), midG().getWorldPosition(V(0, 0, 0)));
-  } else {
-    cutPlane.set(V(-1, 0, 0), 1e5);
-  }
-  houses.forEach((x, i) => (x.group.visible = !onCut || i === poultry.mid));
+function setCut(on) {
+  // Cut the focused house across its middle and hide the other houses while cut.
+  const h = on ? focusHouse() : null;
+  if (h) {
+    h.group.getWorldQuaternion(qTmp);
+    cutPlane.setFromNormalAndCoplanarPoint(V(-1, 0, 0).applyQuaternion(qTmp), h.group.getWorldPosition(V(0, 0, 0)));
+  } else cutPlane.set(V(-1, 0, 0), 1e5);
+  houseItems().forEach((i) => (i.group.visible = !h || i === h));
 }
 function view(name) {
+  if (['house', 'aisle', 'cut'].includes(name) && !focusHouse()) { $('iT').textContent = 'No broiler house yet'; $('iD').textContent = 'Add one in the editor.'; return; }
   const [pos, target, cutaway, set] = views[name]();
   viewBtns.forEach((b) => b.classList.toggle('on', b.dataset.v === name));
   setCut(cutaway);
@@ -136,10 +147,9 @@ viewBtns.forEach((b) => b.addEventListener('click', () => view(b.dataset.v)));
 camera.position.copy(views.farm()[0]);
 controls.target.copy(views.farm()[1]);
 setCut(false);
-showSet('farm');
 
-// ---------- controls ----------
-const state = { air: true, lit: true, roof: true, sat: true, spin: false, edit: false, cur: 0, curTarget: 0 };
+// ---------- house controls ----------
+const state = { air: true, lit: true, roof: true, sat: true, spin: false, cur: 0, curTarget: 0, day: 22 };
 function toggle(id, key, fn) {
   const b = $(id);
   b.addEventListener('click', () => {
@@ -148,46 +158,67 @@ function toggle(id, key, fn) {
     fn(state[key]);
   });
 }
-const each = (fn) => houses.forEach(fn);
-toggle('tAir', 'air', (on) => each((x) => (x.airflow.points.visible = on)));
-toggle('tLit', 'lit', (on) => each((x) => x.equipment.setLights(on)));
-toggle('tRoof', 'roof', (on) => each((x) => (x.structure.roof.visible = on)));
+// Bring every house (including newly added ones) in line with the current controls.
+function syncHouses() {
+  houses().forEach((h) => {
+    h.airflow.points.visible = state.air;
+    h.equipment.setLights(state.lit);
+    h.structure.roof.visible = state.roof;
+    h.structure.setCurtains(state.cur);
+    if (h.day !== state.day) { h.flock.grow(state.day); h.day = state.day; }
+  });
+}
+toggle('tAir', 'air', syncHouses);
+toggle('tLit', 'lit', syncHouses);
+toggle('tRoof', 'roof', syncHouses);
 toggle('tSat', 'sat', (on) => site.setSatellite(on));
 toggle('tSpin', 'spin', (on) => (controls.autoRotate = on));
-
-// ---------- layout editor ----------
-const editor = createLayoutEditor({
-  camera, controls, dom: renderer.domElement, zone: poultry.zone, houses, ring: site.ring,
-  ui: {
-    status: $('edStatus'), readout: $('edReadout'), tools: $('edTools'), out: $('edOut'),
-    rotL: $('edRotL'), rotR: $('edRotR'), rot90: $('edRot90'), reset: $('edReset'), copy: $('edCopy'),
-  },
-  onChange: () => {},
-});
-toggle('tEdit', 'edit', (on) => {
-  editor.setOn(on);
-  tags.hidden = on;                       // markers would get in the way of dragging
-  if (on) { setCut(false); viewBtns.forEach((b) => b.classList.remove('on')); goTo(add(c, 20, 150, 95), add(c, 0, 0, 0)); }
-});
-editor.setOn(false);
 site.setSatellite(true);
 
 const day = $('day');
 day.max = FLOCK.days;
 function onDay() {
-  const d = +day.value;
-  const stg = d <= FLOCK.broodingDays ? ' · brooding' : d >= FLOCK.nearHarvestDay ? ' · near harvest' : '';
-  $('dayV').textContent = `Day ${d}${stg}`;
-  each((x) => x.flock.grow(d));
+  state.day = +day.value;
+  const stg = state.day <= FLOCK.broodingDays ? ' · brooding' : state.day >= FLOCK.nearHarvestDay ? ' · near harvest' : '';
+  $('dayV').textContent = `Day ${state.day}${stg}`;
+  syncHouses();
 }
 day.addEventListener('input', onDay);
-onDay();
-
-const cur = $('cur');
-cur.addEventListener('input', () => {
-  state.curTarget = cur.value / 100;
-  $('curV').textContent = `${cur.value}%`;
+$('cur').addEventListener('input', (e) => {
+  state.curTarget = e.target.value / 100;
+  $('curV').textContent = `${e.target.value}%`;
 });
+
+// ---------- editor ----------
+const editor = createEditor({
+  camera, controls, dom: renderer.domElement, world, ring: site.ring, defaults: defaultLayout,
+  ui: {
+    toggle: $('tEdit'), tools: $('edTools'), hint: $('edHint'), selected: $('edSel'), selType: $('edType'),
+    name: $('edName'), dims: $('edDims'), readout: $('edReadout'), addType: $('edAddType'), add: $('edAdd'),
+    rotL: $('edRotL'), rotR: $('edRotR'), rot90: $('edRot90'), dup: $('edDup'), del: $('edDel'), clearTrees: $('edTrees'),
+    undo: $('edUndo'), redo: $('edRedo'), reset: $('edReset'), copy: $('edCopy'), out: $('edOut'),
+  },
+  onChange() {
+    syncHouses();
+    facts();
+    tags.hidden = editor?.on;
+    showSet(active);
+  },
+  onSelect(item) {
+    if (item?.type === 'broilerHouse') focus = item;
+    if (!item) return;
+    $('iT').textContent = world.nameOf(item);
+    $('iD').textContent = TYPES[item.type].info;
+  },
+});
+$('tEdit').addEventListener('click', () => {
+  const on = !editor.on;
+  editor.setOn(on);
+  if (on) { setCut(false); viewBtns.forEach((b) => b.classList.remove('on')); }
+});
+onDay();
+facts();
+showSet('farm');
 
 // ---------- resize + loop ----------
 new ResizeObserver(() => {
@@ -209,16 +240,17 @@ function loop() {
     controls.target.lerpVectors(tween.t0, tween.t1, e);
     if (k >= 1) tween = null;
   }
+  const hs = houses();
   if (Math.abs(state.cur - state.curTarget) > 0.001) {
     state.cur += (state.curTarget - state.cur) * Math.min(1, dt * 5);
-    each((x) => x.structure.setCurtains(state.cur));
+    hs.forEach((h) => h.structure.setCurtains(state.cur));
   }
-  // Animate airflow only when close enough to see it.
-  const near = camera.position.distanceTo(c) < 260;
-  if (state.air && !still && near) {
-    each((x) => {
-      x.equipment.fans.forEach((f) => (f.rotation.x += dt * 14));
-      x.airflow.update(dt, state.cur);
+  // Animate airflow only for houses close enough to see.
+  if (state.air && !still) {
+    houseItems().forEach((i) => {
+      if (camera.position.distanceTo(i.group.position) > 200) return;
+      i.handle.equipment.fans.forEach((f) => (f.rotation.x += dt * 14));
+      i.handle.airflow.update(dt, state.cur);
     });
   }
   controls.update();
@@ -229,19 +261,20 @@ function loop() {
   site.followSun(controls.target);
   renderer.render(scene, camera);
 
-  const w = stage.clientWidth, hh = stage.clientHeight;
-  const cutOn = cutPlane.constant < 1e4;
-  sets[active].forEach((p, i) => {
-    worldOf(p, tmp);
-    const cutAway = cutOn && cutPlane.distanceToPoint(tmp) < -0.5;
-    tmp.project(camera);
-    const hide = tmp.z > 1 || Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05 || cutAway;
-    tagEls[i].style.display = hide ? 'none' : 'block';
-    if (!hide) tagEls[i].style.transform = `translate(${(tmp.x * 0.5 + 0.5) * w}px,${(-tmp.y * 0.5 + 0.5) * hh}px)`;
-  });
+  if (!tags.hidden) {
+    const w = stage.clientWidth, hh = stage.clientHeight, cutOn = cutPlane.constant < 1e4;
+    parts.forEach((p, i) => {
+      worldOf(p, tmp);
+      const cutAway = cutOn && cutPlane.distanceToPoint(tmp) < -0.5;
+      tmp.project(camera);
+      const hide = tmp.z > 1 || Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05 || cutAway || (p[3] && !p[3].visible);
+      tagEls[i].style.display = hide ? 'none' : 'block';
+      if (!hide) tagEls[i].style.transform = `translate(${(tmp.x * 0.5 + 0.5) * w}px,${(-tmp.y * 0.5 + 0.5) * hh}px)`;
+    });
+  }
   requestAnimationFrame(loop);
 }
 $('load').remove();
 loop();
 
-window.__farm = { scene, camera, controls };
+window.__farm = { scene, camera, controls, world };
