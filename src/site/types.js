@@ -5,6 +5,10 @@ import { FM, pad, road, building, fence } from '../shared/build.js';
 // Farm-wide item types: buildings, utilities, access and trees.
 // Every type builds itself centered on (0, 0, 0) in its own group; length runs along local X.
 const wd = (d) => [d.w, d.d];
+const zoneBox = (pts) => ({
+  x0: Math.min(...pts.map((p) => p[0])), x1: Math.max(...pts.map((p) => p[0])),
+  z0: Math.min(...pts.map((p) => p[1])), z1: Math.max(...pts.map((p) => p[1])),
+});
 
 export const siteTypes = {
   // ---------- buildings ----------
@@ -116,6 +120,30 @@ export const siteTypes = {
     build: (g, d) => fence(g, [[-d.length / 2, 0], [d.length / 2, 0]], { closed: false, spacing: 4, height: 1.8 }),
   },
 
+  // ---------- zones you draw ----------
+  zone: {
+    label: 'Zone', group: 'Zones', hidden: true, marker: false, flat: true, noTint: true, height: 0.4,
+    dims: { points: [[-10, -10], [10, -10], [10, 10], [-10, 10]] },
+    footprint: (d) => { const b = zoneBox(d.points); return [b.x1 - b.x0, b.z1 - b.z0]; },
+    center: (d) => { const b = zoneBox(d.points); return [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2]; },
+    outlinePts: (d) => d.points,
+    info: 'An area you drew and named.',
+    build(g, d, item) {
+      const color = new THREE.Color(item?.color || '#2f9e6b');
+      const shape = new THREE.Shape(d.points.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const fill = new THREE.Mesh(new THREE.ShapeGeometry(shape),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide }));
+      fill.rotation.x = -Math.PI / 2;
+      fill.position.y = 0.22;
+      fill.renderOrder = 1;
+      g.add(fill);
+      const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(d.points.map(([x, z]) => V(x, 0.3, z))),
+        new THREE.LineBasicMaterial({ color }));
+      g.add(line);
+      return { fill, line };
+    },
+  },
+
   // ---------- nature ----------
   tree: {
     label: 'Tree', group: 'Nature', marker: false, pooled: true, height: 5,
@@ -124,4 +152,3 @@ export const siteTypes = {
   },
 };
 
-export const STATIC_HEIGHT = V(0, 0, 0);

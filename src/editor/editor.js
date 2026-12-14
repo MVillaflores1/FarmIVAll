@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TYPES, GROUPS } from '../catalog.js';
+import { TYPES } from '../catalog.js';
 import { POULTRY_ZONE, HOUSE } from '../config/poultry.js';
 import { STATUSES, PHASES, statusOf } from '../plan.js';
 import { writeDraft, save as saveLayout, getDownloads } from './storage.js';
@@ -27,7 +27,7 @@ function gap(a, b) {
 
 // Select (tap, Shift+tap, drag a box), move, rotate, resize, duplicate, delete and add anything on
 // the farm, and record each item's project status, phase, cost and notes.
-export function createEditor({ camera, controls, dom, stage, world, ring, ui, defaults, onChange, onSelect, busy = () => false }) {
+export function createEditor({ camera, controls, dom, stage, world, ring, ui, defaults, onChange, onSelect, onSelection = () => {}, busy = () => false }) {
   const ray = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const ndc = new THREE.Vector2(), pt = new THREE.Vector3(), proj = new THREE.Vector3();
@@ -76,8 +76,6 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
   }
 
   // ---------- menus ----------
-  ui.addType.innerHTML = GROUPS.map((g) => `<optgroup label="${g}">${Object.entries(TYPES)
-    .filter(([, t]) => t.group === g).map(([k, t]) => `<option value="${k}">${esc(t.label)}</option>`).join('')}</optgroup>`).join('');
   const statusOpts = STATUSES.map((s) => `<option value="${s.key}">${s.label}</option>`).join('');
   const phaseOpts = PHASES.map((p) => `<option value="${p.key}">${p.label}</option>`).join('');
   ui.status.innerHTML = statusOpts;
@@ -163,6 +161,7 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
 
   function panel() {
     const n = sel.length, s = one();
+    onSelection(n);
     ui.hint.hidden = n > 0;
     ui.actions.hidden = n === 0;
     ui.selected.hidden = !s;
@@ -180,6 +179,7 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
     }
     if (!s) { onSelect(null); return; }
     const T = TYPES[s.type];
+    ui.selected.classList.toggle('is-zone', s.type === 'zone');
     ui.selType.textContent = T.label;
     ui.name.value = world.nameOf(s);
     const dims = s.dims || {};
@@ -202,8 +202,9 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
     ray.setFromCamera(ndc, camera);
   }
   const groundAt = (e) => { aim(e); return ray.ray.intersectPlane(ground, pt) ? pt.clone() : null; };
+  // Zones are only grabbed once selected, so clicks inside a zone still reach the ground and items.
   const pickVisible = (withTrees) => {
-    const i = world.pick(ray, withTrees);
+    const i = world.pick(ray, withTrees, (x) => x.type !== 'zone' || isSel(x));
     return i && i.group?.visible === false ? null : i;
   };
 
@@ -258,7 +259,7 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
     const trees = ui.boxTrees.checked;
     return world.list().filter((i) => {
       if (TYPES[i.type].pooled && !trees) return false;
-      if (i.group?.visible === false) return false;
+      if (i.type === 'zone' || i.group?.visible === false) return false;
       proj.set(i.x, 0.5, i.z).project(camera);
       if (proj.z > 1) return false;
       const sx = (proj.x * 0.5 + 0.5) * w, sy = (-proj.y * 0.5 + 0.5) * h;
@@ -332,8 +333,8 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
     setSel(copies.filter(Boolean));
     changed();
   }
-  function addNew() {
-    const type = ui.addType.value;
+  function addNew(type) {
+    if (!TYPES[type]) return;
     checkpoint();
     const t = controls.target;
     const item = world.add({ type, x: snap(t.x), z: snap(t.z), ry: 0, status: 'planned', phase: 1, id: undefined });
@@ -353,7 +354,7 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
     changed();
   }
   function selectAll() {
-    setSel(world.list().filter((i) => (ui.boxTrees.checked || !TYPES[i.type].pooled) && i.group?.visible !== false));
+    setSel(world.list().filter((i) => i.type !== 'zone' && (ui.boxTrees.checked || !TYPES[i.type].pooled) && i.group?.visible !== false));
   }
   // Project fields on one or many items.
   function setField(items, key, value) {
@@ -368,7 +369,6 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
   ui.rot90.addEventListener('click', () => rotate(90));
   ui.del.addEventListener('click', remove);
   ui.dup.addEventListener('click', duplicate);
-  ui.add.addEventListener('click', addNew);
   ui.clearTrees.addEventListener('click', clearTrees);
   ui.deselect.addEventListener('click', () => setSel([]));
   ui.selAll.addEventListener('click', selectAll);
@@ -460,6 +460,21 @@ export function createEditor({ camera, controls, dom, stage, world, ring, ui, de
     },
     get on() { return on; },
     get selected() { return one(); },
+    get count() { return sel.length; },
+    get items() { return [...sel]; },
+    add: addNew,
+    select: (list) => setSel(list),
+    // For tools outside the editor (zone drawing, corner dragging) that change items.
+    checkpoint,
+    commit() { changed(); panel(); },
+    addItem(data) {
+      checkpoint();
+      const item = world.add({ ...data, id: undefined });
+      if (!on) api.setOn(true);
+      setSel([item]);
+      changed();
+      return item;
+    },
     get dirty() { return dirty; },
     setSaved({ isDirty, at, where }) { dirty = isDirty; savedAt = at || 0; savedWhere = where || ''; status(); },
     refresh,

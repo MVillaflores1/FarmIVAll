@@ -22,7 +22,7 @@ export function defaultLayout() {
   run('fenceRun', [-f, -f], [-f, f]);
   run('fenceRun', [f, 4], [f, f]);
   run('fenceRun', [f, -f], [f, -4]);
-  at('gatePosts', g[0], g[1], { name: 'Poultry zone gate' });
+  at('gatePosts', g[0], g[1], { name: 'Poultry gate' });
   at('vehicleDip', g[0] - 4, 0);
   const zs = HOUSE_POS.map((p) => p[1]);
   const zMin = Math.min(...zs) - 8, zMax = Math.max(...zs) + 8;
@@ -50,14 +50,6 @@ export function defaultLayout() {
   }));
   const yard = ZONES.swine.buildings[0].at;
   out.push({ type: 'gravelPad', x: yard[0] + 10, z: yard[1] - 6, dims: { w: 70, d: 30 }, name: 'Farmyard', status: 'existing' });
-  const ring = ZONES.cattle.corralPx.map(px);
-  const xs = ring.map((p) => p[0]), zz = ring.map((p) => p[1]);
-  out.push({
-    type: 'corral', name: 'Cattle corral (placeholder)', status: 'planned', phase: 2,
-    x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zz) + Math.max(...zz)) / 2,
-    dims: { w: +(Math.max(...xs) - Math.min(...xs)).toFixed(1), d: +(Math.max(...zz) - Math.min(...zz)).toFixed(1) },
-  });
-
   // Farm road from the main gate.
   const road = SITE.roadPx.map(px);
   for (let i = 0; i < road.length - 1; i++) {

@@ -3,145 +3,196 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FarmIVAll 3D farm</title>
-<meta name="claude:search" content="An interactive 3D model of a 22-acre mixed livestock farm: the property boundary over a satellite map, a poultry zone with three 2,000-head raised-floor broiler houses and their services, existing piggery buildings and a planned cattle corral. Fly from the whole farm down into a single house, walk its aisle, cut it open, grow the flock and toggle airflow, curtains, roofs and the satellite map. Numbered markers explain every part.">
+<title>FarmIVAll · Farm planner</title>
+<meta name="claude:search" content="FarmIVAll farm planner: a 3D planning app for a 22-acre mixed livestock farm with poultry, swine and cattle, laid over the property's satellite map. View the farm or switch to Edit to place, move, resize and remove buildings, utilities, roads, fences and trees from a catalog, box-select groups, and save. A Plan tab tracks each project's status, phase and cost with a timeline and budget, and a Flock tab steps through a 45-day broiler cycle inside raised-floor houses.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
-<header>
-  <div>
-    <h1>FarmIVAll · 22-acre farm</h1>
-    <p>Poultry, swine and cattle on one site. Drag to orbit, scroll or pinch to zoom, tap anything to see what it is, and turn on Edit farm to move, add or remove anything.</p>
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#17633f"/><path d="M6 20 16 11l10 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M9 18v7h14v-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M5 25h22" stroke="#9fe0b8" stroke-width="2.4" stroke-linecap="round"/></svg>
+    <div><strong>FarmIVAll</strong><span>22-acre farm planner</span></div>
+  </div>
+
+  <div class="mode" role="group" aria-label="Mode">
+    <button id="modeView" class="on"><i data-lucide="eye"></i>View</button>
+    <button id="tEdit" aria-pressed="false"><i data-lucide="pencil"></i>Edit</button>
+  </div>
+
+  <div class="bar-right">
+    <div class="edit-only history">
+      <button id="edUndo" class="icon" title="Undo (Ctrl+Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button>
+      <button id="edRedo" class="icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><i data-lucide="redo-2"></i></button>
+    </div>
+    <span id="edSaveStat" class="savestat">No changes yet</span>
+    <button id="edSave" class="btn primary" title="Save (Ctrl+S)" disabled><i data-lucide="save"></i>Save</button>
   </div>
 </header>
 
-<main>
-  <section id="stage" aria-label="3D model of the farm">
-    <div id="load">Loading 3D model…</div>
+<div class="workspace">
+  <aside class="palette" id="palette" aria-label="Add to farm">
+    <div class="panel-head"><h2>Add to farm</h2><p>Click an item to place it at the center of the view.</p></div>
+    <button class="btn wide" id="zDraw2"><i data-lucide="pentagon"></i>Draw a zone</button>
+    <label class="search"><i data-lucide="search"></i><input id="palSearch" type="search" placeholder="Search items" aria-label="Search items"></label>
+    <div id="palList"></div>
+  </aside>
+
+  <main class="stage" id="stage" aria-label="3D model of the farm">
+    <div id="load">Loading farm…</div>
     <div id="tags"></div>
     <div id="selbox" hidden></div>
-    <div id="measureChip" hidden><span id="measureV"></span><button id="mUndo">Undo point</button><button id="mClear">Clear</button></div>
+
+    <nav class="toolbar views" id="views" aria-label="Camera views">
+      <button data-v="farm" class="on" title="Whole farm"><i data-lucide="map"></i><span>Farm</span></button>
+      <button data-v="top" title="Top down"><i data-lucide="layout-grid"></i><span>Plan view</span></button>
+      <button data-v="house" title="Broiler house"><i data-lucide="house"></i><span>House</span></button>
+      <button data-v="aisle" title="Walk the aisle"><i data-lucide="footprints"></i><span>Aisle</span></button>
+      <button data-v="cut" title="Cutaway"><i data-lucide="scissors"></i><span>Cutaway</span></button>
+    </nav>
+    <nav class="toolbar tools" aria-label="Tools">
+      <button id="tMeasure" aria-pressed="false" title="Measure distance and area"><i data-lucide="ruler"></i><span>Measure</span></button>
+    </nav>
+
+    <div class="toolbar actions" id="edActions" hidden>
+      <span class="count" id="selCount"></span>
+      <button id="edRotL" title="Rotate left 15° (R)" aria-label="Rotate left 15°"><i data-lucide="rotate-ccw"></i></button>
+      <button id="edRotR" title="Rotate right 15° (Shift+R)" aria-label="Rotate right 15°"><i data-lucide="rotate-cw"></i></button>
+      <button id="edRot90" title="Turn 90°"><i data-lucide="refresh-cw"></i><span>90°</span></button>
+      <button id="edDup" title="Duplicate (Ctrl+D)"><i data-lucide="copy"></i><span>Duplicate</span></button>
+      <button id="edTrees" title="Remove trees under the selection"><i data-lucide="trees"></i><span>Clear trees</span></button>
+      <button id="edDeselect" title="Deselect (Esc)" aria-label="Deselect"><i data-lucide="x"></i></button>
+      <button id="edDel" class="danger" title="Delete (Delete key)"><i data-lucide="trash-2"></i><span>Delete</span></button>
+    </div>
+
+    <div id="measureChip" class="toolbar chip" hidden>
+      <i data-lucide="ruler"></i><span id="measureV"></span>
+      <button id="mUndo">Undo point</button><button id="mClear">Clear</button>
+    </div>
+    <div id="zoneLabels"></div>
+    <div id="zoneChip" class="toolbar chip" hidden>
+      <i data-lucide="pentagon"></i><span id="zoneChipText"></span>
+      <button id="zFinish" class="ok">Finish</button><button id="zCancel">Cancel</button>
+    </div>
     <div id="legend"></div>
-    <div id="views">
-      <button data-v="farm" class="on">Whole farm</button>
-      <button data-v="top">Top down</button>
-      <button data-v="zone">Poultry zone</button>
-      <button data-v="house">Broiler house</button>
-      <button data-v="aisle">Walk the aisle</button>
-      <button data-v="cut">Cutaway</button>
-      <button id="tMeasure" aria-pressed="false">Measure</button>
-    </div>
-  </section>
+    <div class="hintbar edit-only" id="editHint"><i data-lucide="mouse-pointer-2"></i>Click to select · drag empty ground to box-select · Shift adds · right-drag turns the camera · scroll zooms</div>
+  </main>
 
-  <aside>
-    <div class="card" id="info" aria-live="polite">
-      <div id="sets" class="seg">
-        <button data-s="farm" class="on">Farm</button>
-        <button data-s="house">House</button>
-      </div>
-      <h3 id="iT">Whole farm</h3>
-      <p id="iD">Tap a number on the model or pick one below.</p>
-      <div id="parts"></div>
+  <aside class="inspector" aria-label="Inspector">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="details" class="on"><i data-lucide="info"></i>Details</button>
+      <button role="tab" data-tab="zones"><i data-lucide="shapes"></i>Zones</button>
+      <button role="tab" data-tab="plan"><i data-lucide="clipboard-list"></i>Plan</button>
+      <button role="tab" data-tab="flock"><i data-lucide="bird"></i>Flock</button>
+      <button role="tab" data-tab="layers"><i data-lucide="layers"></i>Layers</button>
     </div>
 
-    <div class="card" id="editor">
-      <h2>Edit the farm</h2>
-      <div class="tg">
-        <button id="tEdit" aria-pressed="false">Edit farm</button>
-        <button id="edSave" class="primary" title="Ctrl+S" disabled>Save</button>
-      </div>
-      <p id="edSaveStat" class="savestat">No changes yet</p>
-      <div id="edTools" hidden>
-        <div class="addrow">
-          <label for="edAddType" class="sr">Item to add</label>
-          <select id="edAddType"></select>
-          <button id="edAdd">Add</button>
-        </div>
-        <p class="note" id="edHint">Tap an item to select it, or drag across empty ground to box-select several. Shift adds to the selection. Drag a selected item to move everything selected. Right-drag turns the camera; scroll zooms.</p>
-        <label class="chk"><input type="checkbox" id="edBoxTrees"> Box select and Select all include trees</label>
-
+    <section class="tab" data-panel="details">
+      <div class="edit-only">
+        <p class="empty" id="edHint">Nothing selected. Click an item on the map, drag a box around several, or add one from the catalog.</p>
         <div id="edSel" hidden>
-          <p class="note" id="edType"></p>
+          <p class="eyebrow" id="edType"></p>
           <label class="fld">Name<input id="edName" type="text" maxlength="60"></label>
-          <div class="dims">
-            <label>Status<select id="edStatus"></select></label>
-            <label>Phase<select id="edPhase"></select></label>
-            <label>Cost (₱)<input id="edCost" type="text" inputmode="numeric" placeholder="e.g. 850000"></label>
+          <div id="zoneExtra" hidden>
+            <h3 class="sub">Color</h3>
+            <div class="swatches" id="zColors"></div>
+            <dl class="kv" id="zStats"></dl>
           </div>
-          <label class="fld">Notes<textarea id="edNotes" rows="2" maxlength="1000" placeholder="Supplier, timing, what's left to decide…"></textarea></label>
-          <div id="edDims" class="dims"></div>
-          <dl id="edReadout"></dl>
+          <div class="grid3 plan-fields">
+            <label class="fld">Status<select id="edStatus"></select></label>
+            <label class="fld">Phase<select id="edPhase"></select></label>
+            <label class="fld">Cost (₱)<input id="edCost" type="text" inputmode="numeric" placeholder="0"></label>
+          </div>
+          <label class="fld">Notes<textarea id="edNotes" rows="3" maxlength="1000" placeholder="Supplier, timing, open questions…"></textarea></label>
+          <h3 class="sub">Size</h3>
+          <div id="edDims" class="grid3"></div>
+          <h3 class="sub">Placement</h3>
+          <dl id="edReadout" class="kv"></dl>
         </div>
-
         <div id="edMulti" hidden>
-          <h3 id="edMultiTitle"></h3>
-          <ul id="edMultiList"></ul>
-          <p class="note" id="edMultiCost"></p>
-          <div class="dims">
-            <label>Status<select id="edMStatus"></select></label>
-            <label>Phase<select id="edMPhase"></select></label>
+          <h3 id="edMultiTitle" class="title"></h3>
+          <ul id="edMultiList" class="list"></ul>
+          <p class="muted" id="edMultiCost"></p>
+          <div class="grid2">
+            <label class="fld">Set status<select id="edMStatus"></select></label>
+            <label class="fld">Set phase<select id="edMPhase"></select></label>
           </div>
-          <dl id="edMultiReadout"></dl>
+          <dl id="edMultiReadout" class="kv"></dl>
         </div>
-
-        <div class="tg" id="edActions" hidden>
-          <button id="edRotL" title="Rotate left (R)">⟲ 15°</button>
-          <button id="edRotR" title="Rotate right (Shift+R)">⟳ 15°</button>
-          <button id="edRot90">Turn 90°</button>
-          <button id="edDup" title="Duplicate (Ctrl+D)">Duplicate</button>
-          <button id="edTrees">Clear trees under it</button>
-          <button id="edDeselect" title="Esc">Deselect</button>
-          <button id="edDel" class="danger" title="Delete key">Delete</button>
-        </div>
-        <div class="tg sep">
-          <button id="edSelAll" title="Ctrl+A">Select all</button>
-          <button id="edUndo" title="Ctrl+Z">Undo</button>
-          <button id="edRedo" title="Ctrl+Shift+Z">Redo</button>
-          <button id="edReset">Reset farm</button>
-          <button id="edCopy">Copy layout</button>
-          <button id="edDownload" hidden>Download layout</button>
-        </div>
-        <textarea id="edOut" rows="4" hidden readonly aria-label="Layout to paste into src/data/layout.json"></textarea>
-        <p class="note">Outlines: blue selected, amber houses closer than the recommended gap, red overlapping or outside the boundary. Every edit is kept in this browser as a draft; <b>Save</b> stores the farm on claude.ai so it opens the same on any device.</p>
       </div>
-    </div>
 
-    <div class="card" id="plan">
-      <h2>Project plan</h2>
+      <div class="view-only">
+        <div class="seg" id="sets">
+          <button data-s="farm" class="on">Farm</button>
+          <button data-s="house">House</button>
+        </div>
+        <h3 class="title" id="iT">Whole farm</h3>
+        <p class="muted" id="iD">Click anything on the model, or a number, to see what it is.</p>
+        <div id="parts" class="chips"></div>
+        <h3 class="sub">At a glance</h3>
+        <dl id="facts" class="kv"></dl>
+      </div>
+    </section>
+
+    <section class="tab" data-panel="zones" hidden>
+      <p class="muted">Mark out areas of the farm and name them however you like: a broiler area, pig pens, pasture, a future orchard.</p>
+      <button class="btn primary wide" id="zDraw" aria-pressed="false"><i data-lucide="pentagon"></i>Draw a zone</button>
+      <p class="muted small">Click the map to place each corner, then click the first corner (or press Enter) to finish. Select a zone to rename it, recolor it, drag it, or drag its white corner handles to reshape it.</p>
+      <div id="zoneList"></div>
+    </section>
+
+    <section class="tab" data-panel="plan" hidden>
+      <h3 class="sub first">Color the map by</h3>
       <div class="seg" id="colorBy">
-        <button data-c="none" class="on">Normal</button>
-        <button data-c="status">By status</button>
-        <button data-c="phase">By phase</button>
+        <button data-c="none" class="on">None</button>
+        <button data-c="status">Status</button>
+        <button data-c="phase">Phase</button>
       </div>
-      <div class="row"><label for="timeline">Show</label><span class="val" id="timelineV">Everything, including ideas</span></div>
-      <input type="range" id="timeline" min="0" max="5" value="5">
+      <div class="row"><h3 class="sub">Timeline</h3><span class="val" id="timelineV">Everything, including ideas</span></div>
+      <input type="range" id="timeline" min="0" max="5" value="5" aria-label="Timeline">
+      <div class="ticks"><span>Today</span><span>P1</span><span>P2</span><span>P3</span><span>P4</span><span>All</span></div>
+      <h3 class="sub">Budget</h3>
       <div id="budget"></div>
+      <h3 class="sub">Projects</h3>
       <div id="projects"></div>
-    </div>
+    </section>
 
-    <div class="card">
-      <h2>Broiler houses</h2>
-      <div class="row"><label for="day">Day of cycle</label><span class="val" id="dayV">Day 22</span></div>
-      <input type="range" id="day" min="1" max="45" value="22">
-      <div class="row"><label for="cur">Curtains lowered</label><span class="val" id="curV">0%</span></div>
-      <input type="range" id="cur" min="0" max="100" value="0">
-      <div class="tg">
-        <button id="tAir" aria-pressed="true">Airflow</button>
-        <button id="tLit" aria-pressed="true">Lights</button>
-        <button id="tRoof" aria-pressed="true">Roofs</button>
-        <button id="tSat" aria-pressed="true">Satellite map</button>
-        <button id="tSpin" aria-pressed="false">Auto-rotate</button>
+    <section class="tab" data-panel="flock" hidden>
+      <p class="muted">Every broiler house follows these settings.</p>
+      <div class="row"><h3 class="sub">Day of cycle</h3><span class="val" id="dayV">Day 22</span></div>
+      <input type="range" id="day" min="1" max="45" value="22" aria-label="Day of cycle">
+      <div class="row"><h3 class="sub">Curtains lowered</h3><span class="val" id="curV">0%</span></div>
+      <input type="range" id="cur" min="0" max="100" value="0" aria-label="Curtains lowered">
+      <div class="switches">
+        <button class="switch" id="tAir" aria-pressed="true"><span>Airflow</span></button>
+        <button class="switch" id="tLit" aria-pressed="true"><span>Lights</span></button>
       </div>
-    </div>
+    </section>
 
-    <div class="card">
-      <h2>Farm at a glance</h2>
-      <dl id="facts"></dl>
-      <p class="note">Boundary traced from your satellite screenshot and scaled to 22 acres. Zone placement, road and gate are assumptions to adjust in the config; sizes are for the model, not a construction spec.</p>
-    </div>
+    <section class="tab" data-panel="layers" hidden>
+      <h3 class="sub first">Show</h3>
+      <div class="switches">
+        <button class="switch" id="tSat" aria-pressed="true"><span>Satellite map</span></button>
+        <button class="switch" id="tRoof" aria-pressed="true"><span>House roofs</span></button>
+        <button class="switch" id="tTags" aria-pressed="true"><span>Numbered markers</span></button>
+        <button class="switch" id="tZones" aria-pressed="true"><span>Zones and their labels</span></button>
+        <button class="switch" id="tSpin" aria-pressed="false"><span>Auto-rotate</span></button>
+      </div>
+      <h3 class="sub">Selection</h3>
+      <label class="check"><input type="checkbox" id="edBoxTrees" checked> Box-select and Select all include trees</label>
+      <button id="edSelAll" class="btn"><i data-lucide="square-dashed-mouse-pointer"></i>Select all</button>
+      <h3 class="sub">Layout file</h3>
+      <p class="muted">Save keeps your farm on claude.ai. To make a layout the repo default, copy or download it and put it in <code>src/data/layout.json</code>.</p>
+      <div class="btnrow">
+        <button id="edCopy" class="btn"><i data-lucide="clipboard-copy"></i>Copy layout</button>
+        <button id="edDownload" class="btn" hidden><i data-lucide="download"></i>Download</button>
+        <button id="edReset" class="btn danger"><i data-lucide="rotate-ccw"></i>Reset farm</button>
+      </div>
+      <textarea id="edOut" rows="4" hidden readonly aria-label="Layout JSON"></textarea>
+      <p class="muted small">Sizes and placements are for planning, not a construction spec. Boundary traced from your satellite image and scaled to 22 acres.</p>
+    </section>
   </aside>
-</main>
+</div>
 
 <script type="module" src="/src/main.js"></script>
 </body>

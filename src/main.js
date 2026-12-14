@@ -1,16 +1,22 @@
 import * as THREE from 'three';
+import {
+  createIcons, Eye, Pencil, Undo2, Redo2, Save, Search, Map as MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
+  RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon,
+} from 'lucide';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './styles.css';
 import { SITE, ZONES } from './config/site.js';
 import { HOUSE as H, D, FLOCK, PAES_SPACE } from './config/poultry.js';
 import { V, cutPlane } from './shared/helpers.js';
-import { TYPES } from './catalog.js';
+import { TYPES, GROUPS } from './catalog.js';
 import { buildSite } from './site/index.js';
 import { createWorld } from './world/items.js';
 import { defaultLayout } from './world/defaults.js';
 import { houseParts } from './zones/poultry/parts.js';
 import { createEditor } from './editor/editor.js';
 import { createMeasure } from './editor/measure.js';
+import { createZoneTool, ZONE_COLORS, zoneArea, fmtArea } from './editor/zoneTool.js';
 import { STATUS, STATUSES, PHASE, PHASES, statusOf, phaseOf, peso } from './plan.js';
 import { readDraft, loadSaved } from './editor/storage.js';
 import savedLayout from './data/layout.json';
@@ -44,7 +50,6 @@ const world = createWorld(scene);
 const draft = readDraft();
 const startLayout = () => (Array.isArray(savedLayout) ? savedLayout : null) || defaultLayout();
 world.load(draft?.items || startLayout());
-const zoneCenter = V(ZONES.poultry.center[0], 0, ZONES.poultry.center[1]);
 
 const houseItems = () => world.list('broilerHouse');
 const houses = () => houseItems().map((i) => i.handle);
@@ -91,7 +96,7 @@ function showSet(name) {
   active = name;
   parts = sets[name]();
   tags.innerHTML = parts.map((p, i) => `<button class="tag" data-i="${i}" aria-label="${esc(p[0])}">${i + 1}</button>`).join('');
-  list.innerHTML = parts.map((p, i) => `<button data-i="${i}">${i + 1}. ${esc(p[0])}</button>`).join('');
+  list.innerHTML = parts.map((p, i) => `<button data-i="${i}"><b>${i + 1}</b>${esc(p[0])}</button>`).join('');
   tagEls = [...tags.children];
   listEls = [...list.children];
   document.querySelectorAll('#sets button').forEach((b) => b.classList.toggle('on', b.dataset.s === name));
@@ -123,9 +128,9 @@ function goTo(pos, target) {
 const add = (v, x, y, z) => v.clone().add(V(x, y, z));
 const inHouse = (x, y, z) => focusHouse().group.localToWorld(V(x, y, z));   // follows the house wherever it is
 const views = {
-  farm: () => [V(80, 330, 470), V(0, 0, 10), false, 'farm'],
-  top: () => [V(0.1, 720, 0.1), V(0, 0, 0), false, 'farm'],
-  zone: () => [add(zoneCenter, 95, 75, 115), zoneCenter.clone(), false, 'farm'],
+  // Narrow (phone) screens need the camera further back to fit the whole farm.
+  farm: () => { const k = camera.aspect < 1 ? 1.15 / camera.aspect : 1; return [V(80 * k, 330 * k, 470 * k), V(0, 0, 10), false, 'farm']; },
+  top: () => [V(0, 720, 0.01), V(0, 0, 0), false, 'farm'],   // north up
   house: () => [inHouse(36, 16, 40), inHouse(0, 2, 0), false, 'house'],
   aisle: () => [inHouse(-D.hl + 1, 1.7, 0), inHouse(4, 1.2, 0), false, 'house'],
   cut: () => [inHouse(16, 7, 13), inHouse(-3, 2.2, 0), true, 'house'],
@@ -147,6 +152,7 @@ function setCut(on) {
 const plan = { color: 'none', upTo: 5 };
 const TIMELINE = ['Today: existing and under construction', 'Through Phase 1', 'Through Phase 2', 'Through Phase 3', 'Through Phase 4', 'Everything, including ideas'];
 function shownOnTimeline(i) {
+  if (i.type === 'zone') return state.zones;
   const st = statusOf(i);
   if (st === 'existing' || st === 'building') return true;
   if (st === 'idea') return plan.upTo >= 5;
@@ -206,6 +212,12 @@ $('projects').addEventListener('click', (e) => {
 });
 function showInfo(i) {
   if (!i) return;
+  if (i.type === 'zone') {
+    $('iT').textContent = world.nameOf(i);
+    const inside = itemsInZone(i);
+    $('iD').textContent = `${fmtArea(zoneArea(i))}. ${inside.length ? 'Contains ' + summarize(inside) + '.' : 'Nothing placed inside yet.'}${i.notes ? ' ' + i.notes : ''}`;
+    return;
+  }
   $('iT').textContent = world.nameOf(i);
   const bits = [STATUS[statusOf(i)].label];
   if (statusOf(i) !== 'existing') bits.push(PHASE[phaseOf(i)]?.label);
@@ -226,7 +238,7 @@ controls.target.copy(views.farm()[1]);
 setCut(false);
 
 // ---------- house controls ----------
-const state = { air: true, lit: true, roof: true, sat: true, spin: false, cur: 0, curTarget: 0, day: 22 };
+const state = { air: true, lit: true, roof: true, sat: true, spin: false, tags: true, zones: true, cur: 0, curTarget: 0, day: 22 };
 function toggle(id, key, fn) {
   const b = $(id);
   b.addEventListener('click', () => {
@@ -250,6 +262,8 @@ toggle('tLit', 'lit', syncHouses);
 toggle('tRoof', 'roof', syncHouses);
 toggle('tSat', 'sat', (on) => site.setSatellite(on));
 toggle('tSpin', 'spin', (on) => (controls.autoRotate = on));
+toggle('tTags', 'tags', () => (tags.hidden = editor.on || !state.tags));
+toggle('tZones', 'zones', () => { applyPlan(); zoneLabels.hidden = !state.zones; });
 site.setSatellite(true);
 
 const day = $('day');
@@ -272,11 +286,21 @@ const measure = createMeasure({
   scene, camera, dom: renderer.domElement,
   ui: { toggle: $('tMeasure'), chip: $('measureChip'), readout: $('measureV'), undo: $('mUndo'), clear: $('mClear') },
 });
+// Zone drawing and corner handles also listen ahead of the editor.
+const zoneTool = createZoneTool({
+  scene, camera, controls, dom: renderer.domElement, world, getEditor: () => editor,
+  ui: {
+    draw: $('zDraw'), finish: $('zFinish'), cancel: $('zCancel'), chip: $('zoneChip'), chipText: $('zoneChipText'),
+    onCreated() { showTab('details'); setTimeout(() => { $('edName').focus(); $('edName').select(); }, 60); },
+  },
+});
+$('zDraw2').addEventListener('click', () => zoneTool.start());
 const editor = createEditor({
   camera, controls, dom: renderer.domElement, stage, world, ring: site.ring, defaults: defaultLayout,
   ui: {
-    toggle: $('tEdit'), tools: $('edTools'), hint: $('edHint'), selected: $('edSel'), selType: $('edType'),
-    name: $('edName'), dims: $('edDims'), readout: $('edReadout'), addType: $('edAddType'), add: $('edAdd'),
+    toggle: $('tEdit'), tools: document.createElement('div'),   // the catalog's visibility is handled by CSS (body.editing)
+    hint: $('edHint'), selected: $('edSel'), selType: $('edType'),
+    name: $('edName'), dims: $('edDims'), readout: $('edReadout'),
     save: $('edSave'), saveStatus: $('edSaveStat'), download: $('edDownload'),
     rotL: $('edRotL'), rotR: $('edRotR'), rot90: $('edRot90'), dup: $('edDup'), del: $('edDel'), clearTrees: $('edTrees'),
     undo: $('edUndo'), redo: $('edRedo'), reset: $('edReset'), copy: $('edCopy'), out: $('edOut'),
@@ -290,20 +314,57 @@ const editor = createEditor({
     facts();
     applyPlan();
     planPanel();
-    tags.hidden = editor?.on;
+    tags.hidden = editor?.on || !state.tags;
     showSet(active);
+    renderZones();
   },
   onSelect(item) {
     if (item?.type === 'broilerHouse') focus = item;
-    showInfo(item);
+    zoneDetails(item);
+    if (item) { showInfo(item); if (!editor?.on) showTab('details'); }
   },
-  busy: () => measure.on,
+  onSelection(n) {
+    $('selCount').textContent = n === 1 ? '1 selected' : `${n} selected`;
+    if (n) showTab('details');
+  },
+  busy: () => measure.on || zoneTool.busy,
 });
-$('tEdit').addEventListener('click', () => {
-  const on = !editor.on;
-  editor.setOn(on);
-  if (on) { setCut(false); viewBtns.forEach((b) => b.classList.remove('on')); }
-});
+
+// ---------- app chrome: mode switch, inspector tabs, catalog ----------
+function setMode(edit) {
+  if (editor.on !== edit) editor.setOn(edit);
+  $('modeView').classList.toggle('on', !edit);
+  if (edit) { setCut(false); viewBtns.forEach((b) => b.classList.remove('on')); showTab('details'); }
+}
+$('tEdit').addEventListener('click', () => setMode(true));
+$('modeView').addEventListener('click', () => setMode(false));
+
+const tabBtns = [...document.querySelectorAll('.tabs button')];
+function showTab(name) {
+  tabBtns.forEach((b) => { b.classList.toggle('on', b.dataset.tab === name); b.setAttribute('aria-selected', b.dataset.tab === name); });
+  document.querySelectorAll('.tab').forEach((t) => (t.hidden = t.dataset.panel !== name));
+}
+tabBtns.forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+const GROUP_ICON = { Poultry: 'bird', Swine: 'piggy-bank', Cattle: 'fence', Buildings: 'building-2', Utilities: 'zap', Access: 'route', Nature: 'tree-deciduous' };
+function renderPalette(q = '') {
+  const t = q.trim().toLowerCase();
+  $('palList').innerHTML = GROUPS.map((g) => {
+    const items = Object.entries(TYPES).filter(([, x]) => x.group === g && (!t || x.label.toLowerCase().includes(t) || g.toLowerCase().includes(t)));
+    return items.length ? `<h4><i data-lucide="${GROUP_ICON[g]}"></i>${g}</h4>` + items.map(([k, x]) => `<button data-type="${k}" title="${esc(x.info)}">${esc(x.label)}</button>`).join('') : '';
+  }).join('') || '<p class="muted">No matching items.</p>';
+  icons();
+}
+$('palList').addEventListener('click', (e) => { const b = e.target.closest('button[data-type]'); if (b) editor.add(b.dataset.type); });
+$('palSearch').addEventListener('input', (e) => renderPalette(e.target.value));
+const ICONS = {
+  Eye, Pencil, Undo2, Redo2, Save, Search, Map: MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
+  RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon,
+};
+function icons() { createIcons({ icons: ICONS }); }
+renderPalette();
+icons();
 onDay();
 facts();
 applyPlan();
@@ -321,12 +382,80 @@ loadSaved().then((cloud) => {
   syncHouses(); facts(); applyPlan(); planPanel(); showSet(active);
 });
 
+// ---------- zones you draw ----------
+const zoneLabels = $('zoneLabels');
+function inPoly([x, z], ring) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i], [xj, zj] = ring[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+const itemsInZone = (zn) => { const ring = world.corners(zn); return world.list().filter((i) => i.type !== 'zone' && i.type !== 'tree' && inPoly([i.x, i.z], ring)); };
+function summarize(list) {
+  const c = {};
+  list.forEach((i) => { const l = i.name && i.type === 'broilerHouse' ? 'broiler house' : TYPES[i.type].label.toLowerCase(); c[l] = (c[l] || 0) + 1; });
+  return Object.entries(c).map(([l, n]) => `${n} ${l}${n > 1 && !l.endsWith('s') ? 's' : ''}`).join(', ');
+}
+let zoneEls = [];
+function renderZones() {
+  const zones = world.list('zone');
+  zoneLabels.innerHTML = zones.map((z) => `<button class="zlabel" data-id="${z.id}" style="--zc:${esc(z.color || '#2f9e6b')}">${esc(world.nameOf(z))}<small>${fmtArea(zoneArea(z))}</small></button>`).join('');
+  zoneEls = [...zoneLabels.children].map((el) => [el, world.items.get(+el.dataset.id)]);
+  $('zoneList').innerHTML = zones.length ? zones.map((z) => {
+    const inside = itemsInZone(z);
+    return `<button class="zrow" data-id="${z.id}"><i style="background:${esc(z.color || '#2f9e6b')}"></i><div><b>${esc(world.nameOf(z))}</b><span>${fmtArea(zoneArea(z))}${inside.length ? ' · ' + inside.length + ' item' + (inside.length > 1 ? 's' : '') : ''}</span></div></button>`;
+  }).join('') : '<p class="empty">No zones yet. Draw one to mark out an area of the farm.</p>';
+}
+function focusZone(z) {
+  const ring = world.corners(z), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs), 30);
+  goTo(V(z.x + span * 0.3, span * 1.1, z.z + span * 0.9), V(z.x, 0, z.z));
+  if (editor.on) editor.select([z]); else { showInfo(z); }
+}
+zoneLabels.addEventListener('click', (e) => { const b = e.target.closest('.zlabel'); const z = b && world.items.get(+b.dataset.id); if (z) { if (editor.on) editor.select([z]); else { showInfo(z); showTab('details'); } } });
+$('zoneList').addEventListener('click', (e) => { const b = e.target.closest('.zrow'); const z = b && world.items.get(+b.dataset.id); if (z) focusZone(z); });
+function zoneDetails(item) {
+  const isZone = item?.type === 'zone';
+  $('zoneExtra').hidden = !isZone;
+  if (!isZone) return;
+  $('zColors').innerHTML = ZONE_COLORS.map((c) => `<button data-c="${c}" style="background:${c}" class="${c === item.color ? 'on' : ''}" aria-label="Color ${c}"></button>`).join('');
+  const inside = itemsInZone(item);
+  $('zStats').innerHTML = `<dt>Area</dt><dd>${fmtArea(zoneArea(item))}</dd><dt>Hectares</dt><dd>${(zoneArea(item) / 10000).toFixed(2)} ha</dd><dt>Corners</dt><dd>${item.dims.points.length}</dd><dt>Inside</dt><dd>${inside.length ? esc(summarize(inside)) : 'Nothing yet'}</dd>`;
+}
+$('zColors').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-c]');
+  const z = editor.items.length === 1 && editor.items[0].type === 'zone' ? editor.items[0] : null;
+  if (!b || !z) return;
+  editor.checkpoint();
+  z.color = b.dataset.c;
+  world.rebuild(z);
+  editor.commit();
+  zoneDetails(z);
+});
+const zTmp = new THREE.Vector3();
+function placeZoneLabels() {
+  if (zoneLabels.hidden) return;
+  const w = stage.clientWidth, hh = stage.clientHeight;
+  zoneEls.forEach(([el, z]) => {
+    if (!z) return;
+    zTmp.set(z.x, 1, z.z).project(camera);
+    const off = zTmp.z > 1 || Math.abs(zTmp.x) > 1.1 || Math.abs(zTmp.y) > 1.1;
+    el.style.display = off ? 'none' : 'flex';
+    if (!off) el.style.translate = `${(zTmp.x * 0.5 + 0.5) * w}px ${(-zTmp.y * 0.5 + 0.5) * hh}px`;
+  });
+}
+renderZones();
+
+let framed = false;
 // ---------- resize + loop ----------
 new ResizeObserver(() => {
   const w = stage.clientWidth, hh = stage.clientHeight;
   renderer.setSize(w, hh, false);
   camera.aspect = w / hh;
   camera.updateProjectionMatrix();
+  if (!framed && w > 0) { framed = true; camera.position.copy(views.farm()[0]); }
 }).observe(stage);
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -360,7 +489,9 @@ function loop() {
   const nearZ = THREE.MathUtils.clamp(dist * 0.002, 0.05, 4);
   if (Math.abs(nearZ - camera.near) > nearZ * 0.2) { camera.near = nearZ; camera.far = dist * 8 + 1500; camera.updateProjectionMatrix(); }
   site.followSun(controls.target);
+  zoneTool.update();
   renderer.render(scene, camera);
+  placeZoneLabels();
 
   if (!tags.hidden) {
     const w = stage.clientWidth, hh = stage.clientHeight, cutOn = cutPlane.constant < 1e4;

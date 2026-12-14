@@ -35,11 +35,17 @@ Turn on **Edit farm** in the side panel, then:
 
 Outside edit mode, tapping anything shows what it is.
 
+The app is laid out as a top bar (View / Edit mode, undo/redo, Save), the 3D map with a camera-view toolbar, a catalog on the left in Edit mode, a floating toolbar for the current selection, and an inspector on the right with **Details, Zones, Plan, Flock and Layers** tabs.
+
 **Saving:** every edit is kept as a draft in your browser, and the panel shows **Unsaved changes** until you press **Save** (or `Ctrl+S`). On claude.ai, Save stores the layout with the artifact, so it opens the same on any device; run locally or elsewhere, Save keeps it in the browser. **Download layout** (on claude.ai) or **Copy layout** gives the whole farm as JSON. Paste it into `src/data/layout.json` and commit it, and that becomes the starting layout for everyone. Layout load order: browser edits, then `src/data/layout.json`, then the defaults built from `src/config/`.
 
 ### Adding a new kind of item
 
 Item types live with their zone: `src/site/types.js` (buildings, utilities, access, trees), `src/zones/poultry/types.js`, `src/zones/swine/types.js` and `src/zones/cattle/types.js`. Each type has a label, a menu group, default dimensions, a footprint and a `build(group, dims)` function that draws it centered on the origin. Add one there and it appears in the Add menu.
+
+## Zones
+
+Draw your own zones on the **Zones** tab (or **Draw a zone** in the Edit catalog): click the map to place each corner, then click the first corner or press Enter. Each zone gets a name, a color, a shaded area and a floating label with its size in m² and acres. Select a zone in Edit mode to rename or recolor it, drag it to move it, or drag its white corner handles to reshape it. The Zones tab lists every zone with its area and how many items sit inside. Zones save with the rest of the layout.
 
 ## Project plan
 
@@ -90,6 +96,7 @@ src/
   editor/editor.js         select, move, rotate, resize, add, delete, undo, checks
   editor/storage.js        browser drafts, Save to claude.ai, download
   editor/measure.js        distance and area tool
+  editor/zoneTool.js       draw zones, drag zone corners, zone area
   plan.js                  statuses, phases, peso formatting
   styles.css
   config/

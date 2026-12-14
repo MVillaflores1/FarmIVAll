@@ -59,24 +59,27 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     g.rotation.y = rad(item.ry || 0);
     root.add(g);
     g.updateMatrixWorld(true);
-    item.handle = T.build(g, item.dims) || null;
+    item.handle = T.build(g, item.dims, item) || null;
     const [fw, fd] = T.footprint(item.dims);
+    const [ox, oz] = T.center ? T.center(item.dims) : [0, 0];
     const hit = new THREE.Mesh(new THREE.BoxGeometry(fw, T.height, fd), new THREE.MeshBasicMaterial({ visible: false }));
-    hit.position.y = T.height / 2;
+    hit.position.set(ox, T.height / 2, oz);
     hit.userData.itemId = item.id;
     g.add(hit);
     const fx = fw / 2, fz = fd / 2;
+    const ring = T.outlinePts ? T.outlinePts(item.dims) : [[-fx, -fz], [fx, -fz], [fx, fz], [-fx, fz]];
     const outline = new THREE.LineLoop(
-      new THREE.BufferGeometry().setFromPoints([[-fx, -fz], [fx, -fz], [fx, fz], [-fx, fz]].map(([x, z]) => new THREE.Vector3(x, 0.35, z))),
+      new THREE.BufferGeometry().setFromPoints(ring.map(([x, z]) => new THREE.Vector3(x, 0.38, z))),
       new THREE.LineBasicMaterial({ color: 0xffffff }),
     );
     outline.visible = false;
     g.add(outline);
     // Translucent block used when the plan colors items by status or phase.
+    if (T.noTint) { Object.assign(item, { group: g, hit, outline, tint: null }); return; }
     const th = Math.max(T.height, 0.6);
     const tint = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.4, th, fd + 0.4),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.35, depthWrite: false }));
-    tint.position.y = th / 2;
+    tint.position.set(ox, th / 2, oz);
     tint.visible = false;
     tint.renderOrder = 2;
     g.add(tint);
@@ -115,7 +118,7 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     clear() { [...items.keys()].forEach(api.remove); nextId = 1; },
     load(list) { api.clear(); list.forEach((d) => api.add(d)); },
     serialize() {
-      return [...items.values()].map(({ id, type, x, z, ry, dims, name, status, phase, cost, notes }) => {
+      return [...items.values()].map(({ id, type, x, z, ry, dims, name, status, phase, cost, notes, color }) => {
         const o = { id, type, x: +x.toFixed(2), z: +z.toFixed(2) };
         if (ry) o.ry = +(+ry).toFixed(1);
         if (dims && Object.keys(dims).length) o.dims = dims;
@@ -124,13 +127,14 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
         if (phase) o.phase = phase;
         if (cost) o.cost = cost;
         if (notes) o.notes = notes;
+        if (color) o.color = color;
         return o;
       });
     },
     list: (type) => [...items.values()].filter((i) => !type || i.type === type),
     // Nearest item under a ray. Trees are optional because there are many of them.
-    pick(ray, withTrees) {
-      const hits = ray.intersectObjects([...items.values()].filter((i) => i.hit).map((i) => i.hit), false);
+    pick(ray, withTrees, accept = () => true) {
+      const hits = ray.intersectObjects([...items.values()].filter((i) => i.hit && accept(i)).map((i) => i.hit), false);
       let best = hits[0] ? { d: hits[0].distance, id: hits[0].object.userData.itemId } : null;
       if (withTrees) {
         const t = ray.intersectObject(pool.crown, false)[0];
@@ -140,10 +144,11 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     },
     // World-space [x, z] corners of an item's footprint.
     corners(item) {
-      const [fw, fd] = TYPES[item.type].footprint(dimsOf(item));
+      const T = TYPES[item.type], d = dimsOf(item);
+      const [fw, fd] = T.footprint(d);
       const a = rad(item.ry || 0), c = Math.cos(a), s = Math.sin(a);
-      return [[-fw / 2, -fd / 2], [fw / 2, -fd / 2], [fw / 2, fd / 2], [-fw / 2, fd / 2]]
-        .map(([x, z]) => [item.x + x * c + z * s, item.z - x * s + z * c]);
+      const local = T.outlinePts ? T.outlinePts(d) : [[-fw / 2, -fd / 2], [fw / 2, -fd / 2], [fw / 2, fd / 2], [-fw / 2, fd / 2]];
+      return local.map(([x, z]) => [item.x + x * c + z * s, item.z - x * s + z * c]);
     },
     nameOf: (item) => item.name || TYPES[item.type].label,
     // Selection look for trees (other items use their outline).
