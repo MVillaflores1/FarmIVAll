@@ -273,7 +273,7 @@ function planPanel() {
 
   // Spacing rules.
   const opts = TARGETS().map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
-  $('rules').innerHTML = settings.rules.map((r, k) => `<div class="rule" data-r="${k}"><input type="checkbox" data-f="on" ${r.on ? 'checked' : ''} aria-label="Rule on"><select data-f="a">${opts.replace('<option value="@boundary">Farm boundary</option>', '')}</select><input data-f="min" inputmode="decimal" value="${r.min}" aria-label="Minimum metres"><select data-f="b">${opts}</select><button data-f="del" aria-label="Remove rule">✕</button></div>`).join('');
+  $('rules').innerHTML = settings.rules.map((r, k) => `<div class="rule" data-r="${k}"><input type="checkbox" data-f="on" ${r.on ? 'checked' : ''} aria-label="Rule ${k + 1} on"><select data-f="a" aria-label="Rule ${k + 1}: this item">${opts.replace('<option value="@boundary">Farm boundary</option>', '')}</select><input data-f="min" inputmode="decimal" value="${r.min}" aria-label="Minimum metres"><select data-f="b" aria-label="Rule ${k + 1}: must be this far from">${opts}</select><button data-f="del" aria-label="Remove rule">✕</button></div>`).join('');
   [...$('rules').children].forEach((row, k) => { row.querySelector('[data-f=a]').value = settings.rules[k].a; row.querySelector('[data-f=b]').value = settings.rules[k].b; });
 
   // Projects list.
