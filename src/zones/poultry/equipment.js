@@ -76,6 +76,6 @@ export function buildEquipment(house) {
       M.bulb.emissiveIntensity = on ? 1.6 : 0;
       lamps.forEach((l) => (l.visible = on));
     },
-    counts: { feeders: hop.length, nipples: cups.length },
+    counts: { feeders: hop.length, nipples: cups.length, bulbs: bulbs.length, fans: lampXs.length },
   };
 }

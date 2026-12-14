@@ -23,6 +23,8 @@ export const MATERIALS = [
   { key: 'wire', label: 'Fence wire', unit: 'm' },
   { key: 'panel', label: 'Solar panel', unit: 'pc' },
   { key: 'tank', label: 'Water tank', unit: 'pc' },
+  { key: 'tunnelFan', label: 'Tunnel exhaust fan', unit: 'pc' },
+  { key: 'coolingPad', label: 'Evaporative cooling pad', unit: 'm²' },
 ];
 export const MAT = Object.fromEntries(MATERIALS.map((m) => [m.key, m]));
 
@@ -65,10 +67,11 @@ export function bom(item) {
     const perRow = ceil(D.bedLength / EQUIP.feederSpacing);
     out.feeder += 2 * EQUIP.feederRows * perRow;
     out.nipple += 2 * EQUIP.drinkerLines * ceil((D.bedLength - 0.5) / EQUIP.nippleSpacing);
+    if (item.design === 'tunnel') { out.tunnelFan += 4; out.coolingPad += 2 * 6 * 1.8; out.tarp = 0; }
   } else if (T.paint) {
     roofFrame(d.w, d.d, out);
     if (!T.openSides) {
-      const wall = Math.max(0, 2 * (d.w + d.d) * d.h - 2.5);
+      const wall = Math.max(0, 2 * (d.w + d.d) * (T.wallH ?? d.h) - 2.5);
       out.block += ceil(wall * rate('blocksPerM2'));
       out.cement += wall * rate('cementPerM2Wall');
     }
@@ -81,6 +84,12 @@ export function bom(item) {
     const l = polyLength(d.points);
     out.fencePost += ceil(l / rate('fencePostSpacing')) + 1;
     out.wire += l * rate('fenceStrands');
+  } else if (item.type === 'paddock') {
+    const l = polyLength([...d.points, d.points[0]]);
+    out.fencePost += ceil(l / rate('fencePostSpacing'));
+    out.wire += l * rate('fenceStrands');
+  } else if (item.type === 'waterTrough') {
+    slab(d.w * d.d, 0.25, out);
   } else if (item.type === 'corral') {
     const per = 2 * (d.w + d.d);
     out.fencePost += ceil(per / 3);

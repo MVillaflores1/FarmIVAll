@@ -43,12 +43,12 @@ Status key: `[x]` done · `[ ]` to do. Ordered by priority within each stage.
 
 ## Stage 4: Livestock and utilities detail
 
-- [ ] **Swine**: pen layout, farrowing and grower pens, headcount, lagoon or biogas digester, animated pigs
-- [ ] **Cattle**: corrals, rotational paddocks, shed, water troughs, stocking per hectare, animated cattle
-- [ ] **Poultry**: other house designs (tunnel-ventilated, litter floor); per-house flock status
-- [ ] **Water sizing**: daily demand from flock and herd sizes, giving tank and pump size
-- [ ] **Solar sizing**: load from fans, lights and pumps, giving panel and battery counts
-- [ ] **Manure sizing**: volume per species, giving compost shed or digester size
+- [x] **Swine**: pen layout, farrowing and grower pens, headcount, lagoon or biogas digester, animated pigs
+- [x] **Cattle**: corrals, rotational paddocks, shed, water troughs, stocking per hectare, animated cattle
+- [x] **Poultry**: other house designs (tunnel-ventilated, litter floor); per-house flock status
+- [x] **Water sizing**: daily demand from flock and herd sizes, giving tank and pump size
+- [x] **Solar sizing**: load from fans, lights and pumps, giving panel and battery counts
+- [x] **Manure sizing**: volume per species, giving compost shed or digester size
 
 ## Stage 5: Data, sharing and polish
 

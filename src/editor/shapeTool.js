@@ -14,8 +14,8 @@ export const fmtArea = (a) => `${Math.round(a).toLocaleString()} m² · ${(a / 4
 export const polyLength = (pts) => pts.reduce((t, p, i) => (i ? t + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
 
 // Shapes drawn point by point: zones (closed) and roads, pipes and fences (open lines).
-const isShape = (type) => type === 'zone' || TYPES[type]?.draw === 'open';
-const isClosed = (type) => type === 'zone';
+const isShape = (type) => type === 'zone' || !!TYPES[type]?.draw;
+const isClosed = (type) => type === 'zone' || TYPES[type]?.draw === 'closed';
 
 // Draw shapes by clicking points, and reshape a selected one by dragging its handles:
 // big handles move a point (double-click removes it), small handles between points add one.

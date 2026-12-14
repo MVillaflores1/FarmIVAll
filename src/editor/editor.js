@@ -221,9 +221,9 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
     ui.selType.textContent = T.label;
     ui.name.value = world.nameOf(s);
     const dims = s.dims || {};
-    const labels = { elev: 'Elevation (m)', w: 'Length (m)', d: 'Width (m)', h: 'Wall height (m)', length: 'Length (m)', width: 'Width (m)', size: 'Size (m)' };
+    const labels = { heads: 'Head count', pens: 'Pens', elev: 'Elevation (m)', w: 'Length (m)', d: 'Width (m)', h: 'Wall height (m)', length: 'Length (m)', width: 'Width (m)', size: 'Size (m)' };
     ui.dims.innerHTML = Object.keys(T.dims || {}).filter((k) => typeof dims[k] === 'number').map((k) =>
-      `<label>${labels[k] || k}<input type="number" inputmode="decimal" step="0.5" min="0.5" max="500" data-k="${k}" value="${dims[k]}"></label>`).join('');
+      `<label>${labels[k] || k}<input type="number" inputmode="decimal" step="${k === 'heads' || k === 'pens' ? 1 : 0.5}" data-k="${k}" value="${dims[k]}"></label>`).join('');
     ui.posE.value = s.x.toFixed(1);
     ui.posN.value = (-s.z).toFixed(1);
     ui.rot.value = +(s.ry || 0).toFixed(1);
@@ -522,7 +522,9 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
     const k = e.target.dataset.k, s = one();
     if (!s || !k || s.locked) { panel(); return; }
     const raw = parseFloat(e.target.value);
-    const v = k === 'elev' ? Math.min(3000, Math.max(-100, raw)) : Math.min(500, Math.max(0.5, raw));
+    const B = { elev: [-100, 3000], heads: [0, 400, true], pens: [1, 60, true] }[k] || [0.5, 500];
+    let v = Math.min(B[1], Math.max(B[0], raw));
+    if (B[2]) v = Math.round(v);
     if (!Number.isFinite(v)) { e.target.value = s.dims[k]; return; }
     checkpoint();
     s.dims = { ...s.dims, [k]: v };

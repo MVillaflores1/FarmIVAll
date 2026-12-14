@@ -388,7 +388,7 @@ function syncHouses() {
     h.airflow.points.visible = state.air;
     h.equipment.setLights(state.lit);
     h.structure.roof.visible = state.roof;
-    h.structure.setCurtains(state.cur);
+    h.structure.setCurtains(h.tunnel ? 1 : state.cur);
     if (h.day !== state.day) { h.flock.grow(state.day); h.day = state.day; }
   });
 }
@@ -455,6 +455,7 @@ const editor = createEditor({
     showSet(active);
     renderZones();
     if (typeof updateTerrain === 'function' && world.list('spotHeight').length) updateTerrain();
+    renderLivestock();
   },
   onSelect(item) {
     if (item?.type === 'broilerHouse') focus = item;
@@ -537,6 +538,15 @@ function itemExtras(item) {
   box.hidden = !show;
   extrasItem = show ? item : null;
   if (!show) return;
+  const T = TYPES[item.type];
+  $('xDesignL').hidden = !T.designs;
+  if (T.designs) { $('xDesign').innerHTML = Object.entries(T.designs).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join(''); $('xDesign').value = item.design || 'open'; }
+  const grazing = item.type === 'paddock' || item.type === 'corral';
+  $('xStock').hidden = !grazing;
+  if (grazing) {
+    const a = item.type === 'paddock' ? zoneArea(item) : item.dims.w * item.dims.d;
+    $('xStock').textContent = `${fmtArea(a)} · ${(+item.dims.heads || 0)} head · ${(((+item.dims.heads || 0) / a) * 10000).toFixed(1)} head per hectare`;
+  }
   const b = bom(item), src = costSource(item), c = itemCost(item);
   $('xCost').innerHTML = src === 'entered' ? `${money(c)} <span>typed in</span>`
     : src === 'estimated' ? `${money(c)} <span>estimated from materials</span>`
@@ -562,6 +572,7 @@ const setX = (key, value) => {
   editor.commit();
 };
 $('xStart').addEventListener('change', (e) => setX('start', e.target.value));
+$('xDesign').addEventListener('change', (e) => { const i = extrasItem; if (!i) return; editor.checkpoint(); i.design = e.target.value === 'open' ? undefined : e.target.value; world.rebuild(i); editor.commit(); });
 $('xDays').addEventListener('change', (e) => { const v = Math.round(+e.target.value); setX('days', v > 0 ? v : ''); });
 $('xAfter').addEventListener('change', (e) => setX('after', e.target.value ? +e.target.value : ''));
 $('xProg').addEventListener('input', (e) => ($('xProgV').textContent = `${e.target.value}%`));
@@ -644,6 +655,57 @@ $('expCsv').addEventListener('click', (e) => {
   const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
   saveFile(`farm-materials-${stamp()}.csv`, csv, e.currentTarget);
 });
+
+// ---------- livestock and utility sizing ----------
+const SIZING_LABELS = {
+  waterBroiler: 'Water per broiler (L/day)', waterPig: 'Water per pig (L/day)', waterCattle: 'Water per head of cattle (L/day)',
+  manureBroiler: 'Manure per broiler (kg/day)', manurePig: 'Manure per pig (kg/day)', manureCattle: 'Manure per head of cattle (kg/day)',
+  storageDays: 'Days of water to store', fanW: 'Fan power (W)', fanHours: 'Fan hours per day', bulbW: 'Bulb power (W)', bulbHours: 'Light hours per day',
+  pumpW: 'Pump power (W)', pumpHours: 'Pump hours per day', otherKwh: 'Other loads (kWh/day)', panelW: 'Solar panel rating (W)',
+  sunHours: 'Peak sun hours', losses: 'System efficiency (0–1)', nightShare: 'Share of use at night (0–1)', batteryDays: 'Days of battery backup', dod: 'Battery usable depth (0–1)',
+};
+$('sizingIn').innerHTML = Object.entries(SIZING_LABELS).map(([k, l]) => `<label>${l}<input data-sz="${k}" inputmode="decimal"></label>`).join('');
+$('sizingIn').addEventListener('change', (e) => {
+  const k = e.target.dataset.sz; if (!k) return;
+  const v = parseFloat(e.target.value);
+  if (Number.isFinite(v) && v >= 0) settings.sizing[k] = v;
+  editor.touch(); renderLivestock();
+});
+const TANK_M3 = Math.PI * 1.8 * 1.8 * 2.6;      // the tank drawn on the plan
+function renderLivestock() {
+  const z = settings.sizing, fmtN = (n, d = 0) => n.toLocaleString(undefined, { maximumFractionDigits: d });
+  document.querySelectorAll('#sizingIn input').forEach((i) => (i.value = z[i.dataset.sz]));
+  const houses = houseItems().filter((i) => statusOf(i) !== 'idea');
+  const sumDim = (types, k) => world.list().filter((i) => types.includes(i.type) && statusOf(i) !== 'idea').reduce((t, i) => t + (+i.dims?.[k] || 0), 0);
+  const birds = houses.length * FLOCK.heads, pigs = sumDim(['piggery'], 'heads'), cattle = sumDim(['corral', 'paddock'], 'heads');
+  $('heads').innerHTML = `<dt>Broilers</dt><dd>${fmtN(birds)} (${houses.length} houses)</dd><dt>Pigs</dt><dd>${fmtN(pigs)}</dd><dt>Cattle</dt><dd>${fmtN(cattle)}</dd>`;
+  // Water.
+  const litres = birds * z.waterBroiler + pigs * z.waterPig + cattle * z.waterCattle;
+  const need = (litres * z.storageDays) / 1000, tanks = world.list('waterTank').length, have = tanks * TANK_M3;
+  $('waterOut').innerHTML = `<dt>Daily use</dt><dd>${fmtN(litres)} L</dd><dt>Storage for ${z.storageDays} days</dt><dd>${fmtN(need, 1)} m³</dd>`
+    + `<dt>Tanks on the plan</dt><dd class="${have >= need ? 'ok' : 'bad'}">${tanks} × ${TANK_M3.toFixed(1)} m³ = ${fmtN(have, 1)} m³</dd>`;
+  // Solar.
+  const fans = houses.reduce((t, h) => t + (h.handle?.equipment?.counts?.fans || 0) + (h.handle?.tunnel ? 4 : 0), 0);
+  const bulbs = houses.reduce((t, h) => t + (h.handle?.equipment?.counts?.bulbs || 0), 0);
+  const pumps = world.list('pumpHouse').length || 1;
+  const kwh = (fans * z.fanW * z.fanHours + bulbs * z.bulbW * z.bulbHours + pumps * z.pumpW * z.pumpHours) / 1000 + z.otherKwh;
+  const panels = Math.ceil(kwh / ((z.panelW / 1000) * z.sunHours * Math.max(0.1, z.losses)));
+  const placed = world.list('solarRow').reduce((t, r) => t + Math.floor((r.dims?.length || 0) / settings.rates.panelWidth), 0);
+  const battery = (kwh * z.nightShare * z.batteryDays) / Math.max(0.1, z.dod);
+  $('solarOut').innerHTML = `<dt>Daily use</dt><dd>${fmtN(kwh, 1)} kWh</dd><dt>Loads</dt><dd>${fans} fans, ${bulbs} bulbs, ${pumps} pump${pumps > 1 ? 's' : ''}</dd>`
+    + `<dt>Panels needed (${z.panelW} W)</dt><dd>${panels}</dd><dt>Panels on the plan</dt><dd class="${placed >= panels ? 'ok' : 'bad'}">${placed} in ${world.list('solarRow').length} rows</dd>`
+    + `<dt>Battery</dt><dd>${fmtN(battery, 1)} kWh usable</dd>`;
+  // Manure.
+  const kg = birds * z.manureBroiler + pigs * z.manurePig + cattle * z.manureCattle;
+  const shedArea = world.list('compostShed').reduce((t, c) => t + (c.dims?.w || 0) * (c.dims?.d || 0), 0);
+  const month = (kg * 30) / 1000, pile = (month / 0.6) / 1.5;   // about 0.6 t per m³, piled 1.5 m high
+  const pigKg = pigs * z.manurePig, digester = (pigKg * 2 * 40) / 1000;   // 1:1 water, about 40 days in the digester
+  $('manureOut').innerHTML = `<dt>Fresh manure</dt><dd>${fmtN(kg)} kg/day · ${fmtN(month, 1)} t/month</dd>`
+    + `<dt>Composting area for a month</dt><dd>about ${fmtN(pile)} m²</dd><dt>Compost sheds on the plan</dt><dd class="${shedArea >= pile ? 'ok' : 'warn2'}">${fmtN(shedArea)} m²</dd>`
+    + (pigs ? `<dt>Biogas digester for the pigs</dt><dd>about ${fmtN(digester, 1)} m³</dd>` : '');
+}
+
+renderLivestock();
 
 // ---------- site conditions: terrain, sun, wind, surveyed boundary ----------
 const terrain = createTerrain({ scene, satMaterial: site.satMesh.material });
@@ -862,7 +924,7 @@ function loop() {
   const hs = houses();
   if (Math.abs(state.cur - state.curTarget) > 0.001) {
     state.cur += (state.curTarget - state.cur) * Math.min(1, dt * 5);
-    hs.forEach((h) => h.structure.setCurtains(state.cur));
+    hs.forEach((h) => h.structure.setCurtains(h.tunnel ? 1 : state.cur));
   }
   // Animate airflow only for houses close enough to see.
   if (state.air && !still) {
@@ -880,6 +942,8 @@ function loop() {
   site.followSun(controls.target);
   shapeTool.update();
   wind.update(dt);
+  // Animals walk only where the camera is close enough to see them.
+  if (!still) world.list().forEach((i) => { if (i.handle?.animate && i.group?.visible && camera.position.distanceTo(i.group.position) < 260) i.handle.animate(dt); });
   renderer.render(scene, camera);
   placeZoneLabels();
 

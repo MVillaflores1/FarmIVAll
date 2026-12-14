@@ -86,7 +86,7 @@
       <button role="tab" data-tab="details" class="on"><i data-lucide="info"></i>Details</button>
       <button role="tab" data-tab="zones"><i data-lucide="shapes"></i>Zones</button>
       <button role="tab" data-tab="plan"><i data-lucide="clipboard-list"></i>Plan</button>
-      <button role="tab" data-tab="flock"><i data-lucide="bird"></i>Flock</button>
+      <button role="tab" data-tab="flock"><i data-lucide="bird"></i>Livestock</button>
       <button role="tab" data-tab="layers"><i data-lucide="layers"></i>Layers</button>
     </div>
 
@@ -109,6 +109,8 @@
           </div>
           <label class="fld">Notes<textarea id="edNotes" rows="3" maxlength="1000" placeholder="Supplier, timing, open questions…"></textarea></label>
           <div id="edExtras">
+            <label class="fld" id="xDesignL" hidden>House design<select id="xDesign"></select></label>
+            <p class="badge" id="xStock" hidden></p>
             <h3 class="sub">Cost</h3>
             <p class="costline" id="xCost"></p>
             <table class="bom" id="xBom"></table>
@@ -218,7 +220,8 @@
     </section>
 
     <section class="tab" data-panel="flock" hidden>
-      <p class="muted">Every broiler house follows these settings.</p>
+      <h3 class="sub first">Broiler houses</h3>
+      <p class="muted small0">Every broiler house follows these settings.</p>
       <div class="row"><h3 class="sub">Day of cycle</h3><span class="val" id="dayV">Day 22</span></div>
       <input type="range" id="day" min="1" max="45" value="22" aria-label="Day of cycle">
       <div class="row"><h3 class="sub">Curtains lowered</h3><span class="val" id="curV">0%</span></div>
@@ -227,6 +230,15 @@
         <button class="switch" id="tAir" aria-pressed="true"><span>Airflow</span></button>
         <button class="switch" id="tLit" aria-pressed="true"><span>Lights</span></button>
       </div>
+      <h3 class="sub">Head count</h3>
+      <dl class="kv" id="heads"></dl>
+      <h3 class="sub">Water</h3>
+      <dl class="kv" id="waterOut"></dl>
+      <h3 class="sub">Solar power</h3>
+      <dl class="kv" id="solarOut"></dl>
+      <h3 class="sub">Manure</h3>
+      <dl class="kv" id="manureOut"></dl>
+      <details class="fold"><summary>Sizing assumptions</summary><p class="muted small0">Rough planning figures per head per day near peak. Change them to match your breeds, climate and equipment.</p><div id="sizingIn"></div></details>
     </section>
 
     <section class="tab" data-panel="layers" hidden>

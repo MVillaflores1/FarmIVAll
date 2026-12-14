@@ -35,6 +35,14 @@ export const settings = {
   units: 'm',                                   // 'm' or 'ft'
   currency: '₱',
   scenario: 'Main plan',
+  // Livestock and utility sizing assumptions (rough figures; edit in the Livestock tab).
+  sizing: {
+    waterBroiler: 0.3, waterPig: 10, waterCattle: 45,        // litres per head per day, near peak
+    manureBroiler: 0.1, manurePig: 4, manureCattle: 25,      // kg fresh manure per head per day
+    storageDays: 2,                                          // days of water to keep in tanks
+    fanW: 370, fanHours: 12, bulbW: 9, bulbHours: 12, pumpW: 750, pumpHours: 4, otherKwh: 2,
+    panelW: 550, sunHours: 4.5, losses: 0.8, nightShare: 0.5, batteryDays: 1, dod: 0.8,
+  },
   boundary: null,                               // surveyed boundary [[x, z], ...] replacing the traced one
   latitude: 13,                                 // for the sun; about right for the Philippines
 };
@@ -49,6 +57,7 @@ export function applySettings(obj) {
   if (obj.units === 'm' || obj.units === 'ft') settings.units = obj.units;
   if (typeof obj.currency === 'string' && obj.currency.length <= 4) settings.currency = obj.currency;
   if (typeof obj.scenario === 'string') settings.scenario = obj.scenario.slice(0, 60);
+  if (obj.sizing && typeof obj.sizing === 'object') Object.keys(settings.sizing).forEach((k) => { if (Number.isFinite(+obj.sizing[k]) && +obj.sizing[k] >= 0) settings.sizing[k] = +obj.sizing[k]; });
   settings.boundary = Array.isArray(obj.boundary) && obj.boundary.length >= 3 ? obj.boundary.map((p) => [+p[0], +p[1]]) : null;
   if (Number.isFinite(+obj.latitude)) settings.latitude = Math.max(-60, Math.min(60, +obj.latitude));
 }
