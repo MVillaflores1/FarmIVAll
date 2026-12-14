@@ -139,7 +139,7 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
         if (wallColor) o.wallColor = wallColor;
         if (roofColor) o.roofColor = roofColor;
         // Plan, schedule and other per-item fields added by later features.
-        ['start', 'days', 'after', 'progress', 'photos', 'design', 'heads'].forEach((k) => { if (extra[k] != null && extra[k] !== '') o[k] = extra[k]; });
+        ['start', 'days', 'after', 'progress', 'photos', 'design', 'heads', 'flockLog'].forEach((k) => { if (extra[k] != null && extra[k] !== '') o[k] = extra[k]; });
         return o;
       });
     },

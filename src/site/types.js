@@ -220,6 +220,18 @@ export const siteTypes = {
     },
   },
 
+  note: {
+    label: 'Map note', group: 'Survey', marker: true, height: 3.4, noTint: true,
+    footprint: () => [1.5, 1.5],
+    info: 'A pinned note. Give it a name and write the details in Notes; it shows in the Farm marker list for anyone you share the plan with.',
+    build(g, d, it) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3, 6), FM.steel);
+      pole.position.y = 1.5; g.add(pole);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12), new THREE.MeshStandardMaterial({ color: it?.color || 0xe0392b, roughness: 0.4 }));
+      head.position.y = 3.2; head.castShadow = true; g.add(head);
+    },
+  },
+
   // ---------- nature ----------
   tree: {
     label: 'Tree', group: 'Nature', marker: false, pooled: true, height: 5,

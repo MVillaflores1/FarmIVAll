@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { len, area as fmtA } from '../settings.js';
 
 // Tap points on the ground to measure distance; three or more points also give the enclosed area.
 export function createMeasure({ scene, camera, dom, ui }) {
@@ -13,7 +14,7 @@ export function createMeasure({ scene, camera, dom, ui }) {
   [line, fill, dots].forEach((o) => { o.renderOrder = 10; o.frustumCulled = false; scene.add(o); });
   dots.count = 0;
 
-  const fmt = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(1)} m`);
+  const fmt = (m) => len(m);
   function draw() {
     const v = pts.map(([x, z]) => new THREE.Vector3(x, 0.6, z));
     line.geometry.setFromPoints(v);
@@ -29,7 +30,7 @@ export function createMeasure({ scene, camera, dom, ui }) {
       let a = 0;
       pts.forEach(([x1, z1], i) => { const [x2, z2] = pts[(i + 1) % pts.length]; a += x1 * z2 - x2 * z1; });
       a = Math.abs(a) / 2;
-      txt += ` · Area ${Math.round(a).toLocaleString()} m² (${(a / 10000).toFixed(2)} ha, ${(a / 4046.86).toFixed(2)} acres)`;
+      txt += ` · Area ${fmtA(a)} (${(a / 10000).toFixed(2)} ha)`;
       const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
       fill.geometry.dispose();
       fill.geometry = new THREE.ShapeGeometry(shape);

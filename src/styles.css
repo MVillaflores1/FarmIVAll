@@ -241,3 +241,12 @@ table.mat tfoot td { font-weight: 700; border-bottom: 0; }
 #sizingIn label { display: grid; grid-template-columns: 1fr 80px; gap: 8px; align-items: center; font-size: 12px; padding: 3px 0; }
 #sizingIn input { min-height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); padding: 0 6px; font-size: 12px; text-align: right; }
 .kv dd.warn2 { color: var(--amber); }
+
+#scenList .srow { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+#scenList .srow b { flex: 1; } #scenList .srow span { color: var(--mute); font-size: 12px; }
+#scenList .srow button { min-height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); font-size: 12px; font-weight: 600; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+table.cmp th, table.cmp td { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+table.cmp th:first-child, table.cmp td:first-child { text-align: left; color: var(--mute); }
+.help h3 { margin: 18px 0 6px; font-size: 15px; } .help ol { margin: 0; padding-left: 20px; line-height: 1.7; }
+.help table { border-collapse: collapse; font-size: 13px; } .help td { padding: 4px 12px 4px 0; } .help kbd { font: 12px ui-monospace, monospace; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); }

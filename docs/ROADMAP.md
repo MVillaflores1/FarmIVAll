@@ -52,11 +52,11 @@ Status key: `[x]` done · `[ ]` to do. Ordered by priority within each stage.
 
 ## Stage 5: Data, sharing and polish
 
-- [ ] **Scenarios**: save Plan A / Plan B and compare them side by side
-- [ ] **Link the broiler app**: color houses by live flock data (day, mortality, weights) from the 45-day app
-- [ ] **Share and comment**: share with family or a builder; comments pinned to places on the map
-- [ ] **Settings**: units (m or ft), currency, default prices
-- [ ] **Touch editing**: two-finger rotate, long-press select, for phones and tablets
-- [ ] **Onboarding**: a short guided tour and a keyboard-shortcut sheet
-- [ ] **Quality**: unit tests for sizing and geometry, screenshot tests in CI, pre-commit checks
-- [ ] **Hosting**: deploy to GitHub Pages or Vercel with access control
+- [x] **Scenarios**: save named plans (Plan A, Plan B) in the Plan tab and compare houses, birds, animals, buildings, road length and cost side by side
+- [x] **Link the broiler app**: import a flock CSV (house, day, alive, deaths, avg kg) in the Livestock tab; color houses by mortality
+- [x] **Share and comment**: Note pins (Survey group) to mark places on the map; share and comment through the artifact's Share menu on claude.ai
+- [x] **Settings**: units (m or ft) and currency in Layers; default prices and rates in the Plan tab
+- [x] **Touch editing**: in Edit, one finger selects and drags, two fingers zoom and turn
+- [x] **Onboarding**: quick-start and keyboard-shortcut sheet (? button), shown on first visit
+- [x] **Quality**: unit tests (`npm test`) for schedule, settings, materials and KML; CI runs tests and build on every push
+- [x] **Hosting**: optional GitHub Pages workflow (manual run; Pages sites are public). The private claude.ai artifact stays the main copy

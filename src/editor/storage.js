@@ -67,3 +67,36 @@ export async function save(items) {
   writeDraft(items, false);
   return { where: 'cloud', savedAt };
 }
+
+// ---------- scenarios: named copies of the whole plan ----------
+const SCEN = 'layouts/current/scenarios';
+const LOCAL_SCEN = 'farmivall-scenarios-v1';
+const readLocal = () => { try { return JSON.parse(localStorage.getItem(LOCAL_SCEN)) || {}; } catch (e) { return {}; } };
+const writeLocal = (o) => { try { localStorage.setItem(LOCAL_SCEN, JSON.stringify(o)); } catch (e) { /* full or unavailable */ } };
+
+// Returns [{ id, name, savedAt, stats }] newest first.
+export async function listScenarios() {
+  const db = await getDb();
+  if (!db) return Object.entries(readLocal()).map(([id, s]) => ({ id, name: s.name, savedAt: s.savedAt, stats: s.stats })).sort((a, b) => b.savedAt - a.savedAt);
+  const snap = await timeout(db.collection(SCEN).get(), 12000);
+  return snap.docs.map((d) => { const v = d.data(); return { id: d.id, name: v.name, savedAt: v.savedAt, stats: v.stats }; }).sort((a, b) => b.savedAt - a.savedAt);
+}
+export async function saveScenario(name, items, stats) {
+  const id = 's' + Date.now().toString(36);
+  const { main, trees } = split(items);
+  const doc = { name: String(name).slice(0, 60), items: main, trees, settings: serializeSettings(), stats, savedAt: Date.now() };
+  const db = await getDb();
+  if (!db) { const all = readLocal(); all[id] = doc; writeLocal(all); return id; }
+  await timeout(db.doc(`${SCEN}/${id}`).set(doc), 20000);
+  return id;
+}
+export async function loadScenario(id) {
+  const db = await getDb();
+  const d = db ? (await timeout(db.doc(`${SCEN}/${id}`).get(), 12000)).data() : readLocal()[id];
+  return d ? { name: d.name, items: join(d.items || [], d.trees || []), settings: d.settings } : null;
+}
+export async function deleteScenario(id) {
+  const db = await getDb();
+  if (!db) { const all = readLocal(); delete all[id]; writeLocal(all); return; }
+  await timeout(db.doc(`${SCEN}/${id}`).delete(), 12000);
+}

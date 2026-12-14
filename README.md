@@ -56,6 +56,12 @@ Every item carries project fields you set in the editor: **status** (Existing, U
 - The **budget** totals planned cost by phase and flags planned items that don't have a cost yet
 - The **project list** groups planned items by phase; tap one to fly to it
 
+**Plans** (Plan tab): name the open plan, press *Save copy*, make changes, save another copy, and compare up to four plans side by side (houses, birds, pigs, cattle, buildings, road length, zones, planned cost). *Open* restores a saved plan; Undo takes you back.
+
+**Flock records** (Livestock tab): import a CSV from the broiler app with one row per house, `house,day,alive,deaths,weight_kg`. The house column can be the house name (House 1) or its number. Choose *Color by: Flock* in the Plan tab to color houses by mortality (under 3%, 3–6%, over 6%).
+
+**Units and currency** live in the Layers tab. The **?** button in the top bar opens the quick start and keyboard shortcuts.
+
 The **Measure** tool (in the view bar) measures distances by tapping points on the ground, and the area in m², hectares and acres once you have three or more points.
 
 ## Changing things
@@ -80,7 +86,10 @@ npm install
 npm run dev      # local dev server with hot reload
 npm run build    # production build to dist/
 npm run preview  # serve the build
+npm test         # unit tests (vitest)
 ```
+
+GitHub Actions runs the tests and the build on every push (`.github/workflows/ci.yml`). `pages.yml` can publish the app to GitHub Pages: turn on Pages with source *GitHub Actions*, then run *Deploy to Pages* by hand. A Pages site is public, so anyone with the link sees the layout; the satellite photo is never included.
 
 The build uses relative paths, so `dist/` can be hosted on GitHub Pages or any static host.
 
@@ -118,7 +127,4 @@ src/
 
 ## Next steps
 
-- **Swine zone:** pen layout, headcount, and waste handling (lagoon or biogas digester) for the existing piggery
-- **Cattle zone:** corral location and size, herd count, shade, water and feed
-- Link the poultry houses to the 45-day broiler management app (daily logs, mortality, weights)
-- Export a materials list (posts, trusses, roof sheets, slats) from the config
+See `docs/ROADMAP.md`. Stages 1–5 are in place; pig pens and the cattle corral are ready to be filled in with real numbers.

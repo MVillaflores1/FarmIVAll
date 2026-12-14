@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TYPES } from '../catalog.js';
 import { POULTRY_ZONE, HOUSE } from '../config/poultry.js';
 import { STATUSES, PHASES, statusOf } from '../plan.js';
+import { len } from '../settings.js';
 import { writeDraft, save as saveLayout, getDownloads } from './storage.js';
 
 const SNAP = 0.5;
@@ -37,6 +38,7 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
   let dirty = false, savedAt = 0, savedWhere = '', saving = false;
   const undo = [], redo = [];
   const savedButtons = { ...controls.mouseButtons };
+  const savedTouches = { ...controls.touches };
 
   const opts = { grid: SNAP, edges: true };
   const snap = (v) => (opts.grid ? Math.round(v / opts.grid) * opts.grid : +v.toFixed(2));
@@ -321,7 +323,7 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
     const r = stage.getBoundingClientRect();
     ui.dragInfo.hidden = false;
     ui.dragInfo.style.translate = `${e.clientX - r.left + 16}px ${e.clientY - r.top + 16}px`;
-    ui.dragInfo.innerHTML = `${near < 0 ? '<b class="bad">Overlapping ' + esc(nearName) + '</b>' : near < Infinity ? `${near.toFixed(1)} m to ${esc(nearName)}` : ''}<br>${edge.toFixed(1)} m to boundary`;
+    ui.dragInfo.innerHTML = `${near < 0 ? '<b class="bad">Overlapping ' + esc(nearName) + '</b>' : near < Infinity ? `${len(near)} to ${esc(nearName)}` : ''}<br>${len(edge)} to boundary`;
     refresh();
   });
 
@@ -567,6 +569,9 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
       // While editing, left-drag selects/moves; right-drag turns the camera; middle/scroll zooms.
       if (v) Object.assign(controls.mouseButtons, { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE });
       else Object.assign(controls.mouseButtons, savedButtons);
+      // Touch: in Edit, one finger selects and drags; two fingers zoom and turn the camera.
+      if (v) Object.assign(controls.touches, { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE });
+      else Object.assign(controls.touches, savedTouches);
       if (!v) { dom.style.cursor = ''; setSel([]); }
       refresh();
       onChange();

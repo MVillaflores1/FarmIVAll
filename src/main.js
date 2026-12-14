@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   createIcons, Eye, Pencil, Undo2, Redo2, Save, Search, Map as MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
   RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
-  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown, FileUp, MapPin,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown, FileUp, MapPin, CopyPlus, CircleHelp,
 } from 'lucide';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './styles.css';
@@ -16,14 +16,14 @@ import { defaultLayout } from './world/defaults.js';
 import { houseParts } from './zones/poultry/parts.js';
 import { createEditor } from './editor/editor.js';
 import { createMeasure } from './editor/measure.js';
-import { createShapeTool, ZONE_COLORS, zoneArea, fmtArea } from './editor/shapeTool.js';
+import { createShapeTool, ZONE_COLORS, zoneArea, fmtArea, polyLength } from './editor/shapeTool.js';
 import { STATUS, STATUSES, PHASE, PHASES, statusOf, phaseOf, peso } from './plan.js';
 import { settings, applySettings, DEFAULT_RATES, len, money } from './settings.js';
 import { bom, bomTotals, itemCost, costSource, MAT, MATERIALS } from './plan/materials.js';
 import { schedule, parseDay, fmtDay, addDays, niceDay, today } from './plan/schedule.js';
 import { checkRules, TARGETS } from './plan/rules.js';
 import { renderSitePlan, buildingDrawing, svgToPng } from './plan/exporter.js';
-import { getDownloads } from './editor/storage.js';
+import { getDownloads, listScenarios, saveScenario, loadScenario, deleteScenario } from './editor/storage.js';
 import { createTerrain } from './site/terrain.js';
 import { sunPosition, sunVector, createWind } from './site/climate.js';
 import { parseKml, projector, ringArea } from './site/kml.js';
@@ -196,7 +196,8 @@ function applyPlan() {
     i.group.visible = shownOnTimeline(i) && (!cutHouse || i.type !== 'broilerHouse' || i === cutHouse);
     const color = plan.color === 'status' ? STATUS[statusOf(i)].color
       : plan.color === 'phase' ? (statusOf(i) === 'existing' ? STATUS.existing.color : PHASE[phaseOf(i)]?.color)
-        : plan.color === 'progress' ? progressColor(i) : null;
+        : plan.color === 'progress' ? progressColor(i)
+          : plan.color === 'flock' ? (i.type === 'broilerHouse' ? flockColor(i) : null) : null;
     world.tint(i, color);
   });
 }
@@ -268,7 +269,8 @@ function planPanel() {
   // Map legend.
   const key = plan.color === 'phase' ? [['Existing', STATUS.existing.color], ...PHASES.map((p) => [p.label, p.color])]
     : plan.color === 'status' ? STATUSES.map((s) => [s.label, s.color])
-      : plan.color === 'progress' ? [['Not started', 0x9aa3ab], ['In progress', 0xf2a400], ['Done / existing', 0x18a058]] : [];
+      : plan.color === 'progress' ? [['Not started', 0x9aa3ab], ['In progress', 0xf2a400], ['Done / existing', 0x18a058]]
+        : plan.color === 'flock' ? [['Mortality under 3%', 0x18a058], ['3–6%', 0xf2a400], ['Over 6%', 0xd1355b], ['No records', 0x9aa3ab]] : [];
   $('legend').innerHTML = key.map(([l, c]) => `<span><i style="background:${hex(c)}"></i>${l}</span>`).join('');
   syncTimeline();
 }
@@ -456,6 +458,7 @@ const editor = createEditor({
     renderZones();
     if (typeof updateTerrain === 'function' && world.list('spotHeight').length) updateTerrain();
     renderLivestock();
+    renderFlock();
   },
   onSelect(item) {
     if (item?.type === 'broilerHouse') focus = item;
@@ -506,7 +509,7 @@ $('palSearch').addEventListener('input', (e) => renderPalette(e.target.value));
 const ICONS = {
   Eye, Pencil, Undo2, Redo2, Save, Search, Map: MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
   RotateCcw, RotateCw, RefreshCw, Copy, Trees, X, Trash2, MousePointer2, Info, ClipboardList, Bird, Layers,
-  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown, FileUp, MapPin,
+  SquareDashedMousePointer, ClipboardCopy, Download, PiggyBank, Fence, Building2, Zap, Route, TreeDeciduous, Shapes, Pentagon, Lock, Group, Plus, FileImage, Sheet, Camera, FileDown, FileUp, MapPin, CopyPlus, CircleHelp,
 };
 function icons() { createIcons({ icons: ICONS }); }
 renderPalette();
@@ -706,6 +709,113 @@ function renderLivestock() {
 }
 
 renderLivestock();
+
+// ---------- flock records from the broiler app ----------
+const mortality = (f) => (f && f.alive + f.deaths > 0 ? (f.deaths / (f.alive + f.deaths)) * 100 : null);
+function flockColor(i) {
+  const m = mortality(i.flockLog);
+  return m == null ? 0x9aa3ab : m < 3 ? 0x18a058 : m < 6 ? 0xf2a400 : 0xd1355b;
+}
+function renderFlock() {
+  const hs = houseItems();
+  const rows = hs.filter((h) => h.flockLog);
+  $('flockTable').innerHTML = rows.length ? `<table class="cmp"><thead><tr><th>House</th><th>Day</th><th>Alive</th><th>Deaths</th><th>Mortality</th><th>Avg kg</th></tr></thead><tbody>`
+    + rows.map((h) => { const f = h.flockLog, m = mortality(f); return `<tr><td>${esc(world.nameOf(h))}</td><td>${f.day ?? '—'}</td><td>${(f.alive ?? 0).toLocaleString()}</td><td>${(f.deaths ?? 0).toLocaleString()}</td><td>${m == null ? '—' : m.toFixed(1) + '%'}</td><td>${f.weight ?? '—'}</td></tr>`; }).join('')
+    + '</tbody></table>' : '';
+}
+$('flockImport').addEventListener('click', () => $('flockFile').click());
+$('flockFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const lines = (await f.text()).split(/\r?\n/).map((l) => l.split(/[,;\t]/).map((t) => t.trim())).filter((r) => r.length >= 2 && r[0]);
+  const hs = houseItems();
+  const find = (key) => hs.find((h) => world.nameOf(h).toLowerCase() === key.toLowerCase()) || hs[parseInt(key, 10) - 1] || hs.find((h) => world.nameOf(h).replace(/\D/g, '') === key.replace(/\D/g, '') && key.replace(/\D/g, ''));
+  let n = 0;
+  editor.checkpoint();
+  lines.forEach(([key, day, alive, deaths, weight]) => {
+    const h = key && find(key);
+    if (!h || !Number.isFinite(+day)) return;
+    h.flockLog = { day: +day, alive: +alive || 0, deaths: +deaths || 0, weight: Number.isFinite(+weight) ? +weight : null, date: fmtDay(today()) };
+    n++;
+  });
+  editor.commit();
+  renderFlock();
+  $('flockTable').insertAdjacentHTML('afterbegin', `<p class="muted small0">${n ? `Updated ${n} house${n > 1 ? 's' : ''}.` : 'No rows matched a house. Use the house name (e.g. House 1) or its number in the first column.'}</p>`);
+});
+renderFlock();
+
+// ---------- plans (scenarios) ----------
+function stats() {
+  const planned = world.list().filter((i) => LISTED(i) && statusOf(i) !== 'idea');
+  const sumDim = (types, k) => planned.filter((i) => types.includes(i.type)).reduce((t, i) => t + (+i.dims?.[k] || 0), 0);
+  return {
+    houses: planned.filter((i) => i.type === 'broilerHouse').length,
+    birds: planned.filter((i) => i.type === 'broilerHouse').length * FLOCK.heads,
+    pigs: sumDim(['piggery'], 'heads'),
+    cattle: sumDim(['corral', 'paddock'], 'heads'),
+    buildings: planned.filter((i) => !TYPES[i.type].flat).length,
+    cost: Math.round(planned.filter((i) => statusOf(i) !== 'existing').reduce((t, i) => t + itemCost(i), 0)),
+    zones: world.list('zone').length,
+    roads: Math.round(world.list('roadPath').reduce((t, r) => t + polyLength(r.dims.points), 0)),
+  };
+}
+const STAT_ROWS = [['houses', 'Broiler houses'], ['birds', 'Birds per cycle'], ['pigs', 'Pigs'], ['cattle', 'Cattle'], ['buildings', 'Buildings and structures'], ['roads', 'Road length (m)'], ['zones', 'Zones'], ['cost', 'Planned cost']];
+let scenarios = [];
+async function renderScenarios() {
+  $('scenName').value = settings.scenario;
+  try { scenarios = await listScenarios(); } catch (e) { scenarios = []; }
+  $('scenList').innerHTML = scenarios.length ? scenarios.map((sc) => `<div class="srow"><b>${esc(sc.name)}</b><span>${niceDay(new Date(sc.savedAt))}</span><button data-open="${esc(sc.id)}">Open</button><button data-del="${esc(sc.id)}" aria-label="Delete ${esc(sc.name)}">Delete</button></div>`).join('')
+    : '<p class="muted small0">Save this plan to keep a copy, then try changes and compare them side by side.</p>';
+  const cur = stats(), cols = [{ name: settings.scenario + ' (open)', stats: cur }, ...scenarios.slice(0, 3)];
+  $('scenCompare').innerHTML = scenarios.length ? `<table class="cmp"><thead><tr><th></th>${cols.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>`
+    + STAT_ROWS.map(([k, l]) => `<tr><td>${l}</td>${cols.map((c) => `<td>${c.stats?.[k] == null ? '—' : k === 'cost' ? (c.stats[k] ? money(c.stats[k]) : '—') : c.stats[k].toLocaleString()}</td>`).join('')}</tr>`).join('') + '</tbody></table>' : '';
+}
+$('scenName').addEventListener('change', (e) => { settings.scenario = e.target.value.trim() || 'Main plan'; editor.touch(); renderScenarios(); });
+$('scenSave').addEventListener('click', async (e) => {
+  const b = e.currentTarget;
+  const name = settings.scenario || 'Plan';
+  b.disabled = true;
+  try { await saveScenario(name, world.serialize(), stats()); await renderScenarios(); }
+  catch (err) { $('scenList').insertAdjacentHTML('afterbegin', '<p class="muted small0">Couldn’t save the plan copy just now; try again.</p>'); }
+  finally { b.disabled = false; }
+});
+$('scenList').addEventListener('click', async (e) => {
+  const open = e.target.dataset.open, del = e.target.dataset.del;
+  if (open) {
+    const sc = await loadScenario(open);
+    if (!sc) return;
+    editor.checkpoint();
+    applySettings(sc.settings);
+    world.load(sc.items);
+    settings.scenario = sc.name;
+    if (settings.boundary) site.setBoundary(settings.boundary); else site.setBoundary(null);
+    editor.commit();
+    boundaryNote(); renderScenarios();
+  }
+  if (del) { await deleteScenario(del); renderScenarios(); }
+});
+renderScenarios();
+
+// ---------- units, currency, help ----------
+$('units').value = settings.units;
+$('currency').value = settings.currency;
+$('units').addEventListener('change', (e) => { settings.units = e.target.value; editor.touch(); planPanel(); renderZones(); facts(); editor.refresh(); });
+$('currency').addEventListener('change', (e) => { settings.currency = e.target.value.trim().slice(0, 4) || '₱'; editor.touch(); planPanel(); });
+function showHelp() {
+  openModal('FarmIVAll: quick start', `<div class="help" style="background:var(--panel);padding:18px 22px;border-radius:10px;max-width:760px;margin:0 auto;color:var(--ink)">
+    <h3>Getting around</h3><ol><li>Drag to orbit, scroll or pinch to zoom, and use the view buttons (Farm, Plan view, House, Aisle, Cutaway).</li><li>Click anything to see what it is. Numbered markers list the main items.</li></ol>
+    <h3>Changing the farm</h3><ol><li>Switch to <b>Edit</b>. Add items from the catalog on the left; roads, pipes, fences and paddocks are drawn point by point.</li><li>Click to select, drag empty ground to box-select, drag to move. Use the toolbar to rotate, duplicate, group, lock or delete.</li><li>Set name, status, phase, cost, size, colors, schedule and progress in <b>Details</b>.</li><li>Press <b>Save</b> to keep the farm on claude.ai.</li></ol>
+    <h3>Planning</h3><ol><li><b>Zones</b>: draw and name areas. <b>Plan</b>: plans, colors, timeline, checks, budget, schedule, materials, rules and exports.</li><li><b>Livestock</b>: flock, head counts, water, solar and manure sizing. <b>Layers</b>: terrain, sun, wind, boundary, categories, snapping and units.</li></ol>
+    <h3>Keyboard</h3><table>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Undo / redo</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Duplicate</td><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select all</td></tr>
+      <tr><td><kbd>R</kbd> / <kbd>Shift</kbd>+<kbd>R</kbd></td><td>Rotate 15°</td><td><kbd>Delete</kbd></td><td>Delete selection</td></tr>
+      <tr><td><kbd>Shift</kbd>+click</td><td>Add to selection</td><td><kbd>Alt</kbd> while dragging</td><td>Skip snapping</td></tr>
+      <tr><td><kbd>Enter</kbd> / double-click</td><td>Finish drawing</td><td><kbd>Esc</kbd></td><td>Cancel / deselect</td></tr></table>
+    <p class="muted" style="margin-top:16px">Touch: in Edit, one finger selects and drags; two fingers zoom and turn the camera.</p></div>`, [{ label: 'Got it', primary: true, run: () => { closeModal(); try { localStorage.setItem('farmivall-help-seen', '1'); } catch (e) { /* ignore */ } } }]);
+}
+$('help').addEventListener('click', showHelp);
+try { if (!localStorage.getItem('farmivall-help-seen')) setTimeout(showHelp, 600); } catch (e) { /* ignore */ }
 
 // ---------- site conditions: terrain, sun, wind, surveyed boundary ----------
 const terrain = createTerrain({ scene, satMaterial: site.satMesh.material });

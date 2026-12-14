@@ -25,6 +25,7 @@
       <button id="edUndo" class="icon" title="Undo (Ctrl+Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button>
       <button id="edRedo" class="icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><i data-lucide="redo-2"></i></button>
     </div>
+    <button id="help" class="icon" title="Help and shortcuts" aria-label="Help and shortcuts"><i data-lucide="circle-help"></i></button>
     <span id="edSaveStat" class="savestat">No changes yet</span>
     <button id="edSave" class="btn primary" title="Save (Ctrl+S)" disabled><i data-lucide="save"></i>Save</button>
   </div>
@@ -178,12 +179,18 @@
     </section>
 
     <section class="tab" data-panel="plan" hidden>
-      <h3 class="sub first">Color the map by</h3>
+      <h3 class="sub first">Plans</h3>
+      <div class="grid2"><label class="fld">This plan's name<input id="scenName" maxlength="60"></label><div class="fld"><span>&nbsp;</span><button class="btn" id="scenSave"><i data-lucide="copy-plus"></i>Save copy</button></div></div>
+      <div id="scenList"></div>
+      <div id="scenCompare"></div>
+
+      <h3 class="sub">Color the map by</h3>
       <div class="seg" id="colorBy">
         <button data-c="none" class="on">None</button>
         <button data-c="status">Status</button>
         <button data-c="phase">Phase</button>
         <button data-c="progress">Progress</button>
+        <button data-c="flock">Flock</button>
       </div>
       <div class="row"><h3 class="sub">Timeline</h3><div class="seg mini" id="tlMode"><button data-m="phase" class="on">By phase</button><button data-m="date">By date</button></div></div>
       <p class="val left" id="timelineV">Everything, including ideas</p>
@@ -230,6 +237,11 @@
         <button class="switch" id="tAir" aria-pressed="true"><span>Airflow</span></button>
         <button class="switch" id="tLit" aria-pressed="true"><span>Lights</span></button>
       </div>
+      <h3 class="sub">Flock records</h3>
+      <p class="muted small0">Import a CSV from your broiler app: one row per house with <code>house, day, alive, deaths, weight_kg</code>. Houses color by mortality with <b>Plan › Color by Flock</b>.</p>
+      <div id="flockTable"></div>
+      <div class="btnrow"><button class="btn" id="flockImport"><i data-lucide="file-up"></i>Import flock CSV</button></div>
+      <input type="file" id="flockFile" accept=".csv,.txt,text/csv" hidden>
       <h3 class="sub">Head count</h3>
       <dl class="kv" id="heads"></dl>
       <h3 class="sub">Water</h3>
@@ -293,6 +305,11 @@
         <div></div>
       </div>
       <div class="switches"><button class="switch" id="tSnapEdges" aria-pressed="true"><span>Snap to other items' edges (hold Alt to skip)</span></button></div>
+      <h3 class="sub">Units and currency</h3>
+      <div class="grid2">
+        <label class="fld">Show distances in<select id="units"><option value="m">Metres</option><option value="ft">Feet</option></select></label>
+        <label class="fld">Currency symbol<input id="currency" maxlength="4"></label>
+      </div>
       <h3 class="sub">Selection</h3>
       <label class="check"><input type="checkbox" id="edBoxTrees" checked> Box-select and Select all include trees</label>
       <button id="edSelAll" class="btn"><i data-lucide="square-dashed-mouse-pointer"></i>Select all</button>

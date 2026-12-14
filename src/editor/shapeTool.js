@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TYPES } from '../catalog.js';
+import { area as fmtA, len } from '../settings.js';
 
 export const ZONE_COLORS = ['#2f9e6b', '#1f6fd1', '#e07b24', '#a259d9', '#d1355b', '#c9a227', '#14a3a3', '#7b5e3b'];
 
@@ -10,7 +11,7 @@ export function zoneArea(item) {
   pts.forEach(([x1, z1], i) => { const [x2, z2] = pts[(i + 1) % pts.length]; a += x1 * z2 - x2 * z1; });
   return Math.abs(a) / 2;
 }
-export const fmtArea = (a) => `${Math.round(a).toLocaleString()} m² · ${(a / 4046.86).toFixed(2)} ac`;
+export const fmtArea = (a) => fmtA(a);
 export const polyLength = (pts) => pts.reduce((t, p, i) => (i ? t + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
 
 // Shapes drawn point by point: zones (closed) and roads, pipes and fences (open lines).
@@ -69,7 +70,7 @@ export function createShapeTool({ scene, camera, controls, dom, world, getEditor
       ? `Drawing a ${label}: click the map to place points (${pts.length} so far)`
       : closed
         ? `${pts.length} corners · ${fmtArea(zoneArea({ dims: { points: pts } }))} · click the first corner or Finish`
-        : `${pts.length} points · ${polyLength(pts).toFixed(1)} m · double-click, Enter or Finish`;
+        : `${pts.length} points · ${len(polyLength(pts))} · double-click, Enter or Finish`;
     ui.finish.disabled = pts.length < need;
   }
   function start(type = 'zone') {
