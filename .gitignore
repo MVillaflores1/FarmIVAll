@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+
+# Satellite screenshot of the farm (Google imagery; also shows the farm location).
+# Kept out of the repo. Put your own copy at public/site-map.jpg to show it as the ground.
+public/site-map.jpg

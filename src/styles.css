@@ -1,0 +1,58 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f5f1, #0f151b);
+  --ink: light-dark(#17201a, #e8ede9);
+  --mute: light-dark(#56625a, #9aa8a0);
+  --card: light-dark(#ffffff, #18212a);
+  --line: light-dark(#d9dfd8, #2a3640);
+  --tarp: #1f6fd1;
+  --red: #e0392b;
+  --sky: light-dark(#cfe5f3, #0b1824);
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Archivo, system-ui, sans-serif; overflow-x: clip; }
+h1 { font-size: clamp(28px, 4vw, 44px); line-height: 1.05; margin: 0; font-weight: 800; }
+button, input { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--tarp); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+header { padding: 20px 20px 14px; max-width: 1400px; margin: 0 auto; }
+header p { margin: 6px 0 0; color: var(--mute); max-width: 70ch; }
+
+main { max-width: 1400px; margin: 0 auto; padding: 0 20px 28px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+
+#stage { position: relative; height: min(78vh, 760px); min-height: 420px; border-radius: 14px; overflow: hidden; background: var(--sky); touch-action: none; }
+#stage canvas { display: block; width: 100%; height: 100%; }
+#tags { position: absolute; inset: 0; pointer-events: none; }
+.tag { position: absolute; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 2px solid #fff; background: var(--tarp); color: #fff; font-weight: 800; font-size: 14px; pointer-events: auto; cursor: pointer; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
+.tag.on { background: var(--red); }
+#views { position: absolute; left: 12px; top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+#views button { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 0; background: rgba(255, 255, 255, .92); color: #17201a; font-weight: 600; cursor: pointer; }
+#views button.on { background: var(--tarp); color: #fff; }
+#load { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mute); }
+
+aside { display: flex; flex-direction: column; gap: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.card h2 { font-size: 18px; margin: 0 0 10px; font-weight: 600; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 8px 0; }
+.row label { font-weight: 600; }
+.val { color: var(--mute); font-size: 14px; }
+input[type=range] { width: 100%; height: 32px; accent-color: var(--tarp); }
+.tg { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.tg button { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: transparent; cursor: pointer; font-weight: 600; }
+.tg button[aria-pressed=true] { background: var(--tarp); border-color: var(--tarp); color: #fff; }
+#info h3 { margin: 0 0 6px; font-size: 20px; line-height: 1.2; }
+#info p { margin: 0; }
+#parts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+#parts button { min-height: 40px; text-align: start; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: transparent; cursor: pointer; font-size: 14px; }
+#parts button.on { border-color: var(--red); color: var(--red); }
+.note { font-size: 13px; color: var(--mute); margin: 10px 0 0; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 15px; }
+dt { color: var(--mute); }
+dd { margin: 0; font-weight: 600; }
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--line); margin-bottom: 12px; }
+.seg button { flex: 1; min-height: 40px; border: 0; border-radius: 9px; background: transparent; font-weight: 600; cursor: pointer; font-size: 14px; }
+.seg button.on { background: var(--card); color: var(--tarp); }

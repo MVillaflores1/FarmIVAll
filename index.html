@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FarmIVAll 3D farm</title>
+<meta name="claude:search" content="An interactive 3D model of a 22-acre mixed livestock farm: the property boundary over a satellite map, a poultry zone with three 2,000-head raised-floor broiler houses and their services, existing piggery buildings and a planned cattle corral. Fly from the whole farm down into a single house, walk its aisle, cut it open, grow the flock and toggle airflow, curtains, roofs and the satellite map. Numbered markers explain every part.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<header>
+  <div>
+    <h1>FarmIVAll · 22-acre farm</h1>
+    <p>Poultry, swine and cattle on one site. Fly from the whole farm into a broiler house: drag to orbit, scroll or pinch to zoom, tap a number to learn what it is.</p>
+  </div>
+</header>
+
+<main>
+  <section id="stage" aria-label="3D model of the farm">
+    <div id="load">Loading 3D model…</div>
+    <div id="tags"></div>
+    <div id="views">
+      <button data-v="farm" class="on">Whole farm</button>
+      <button data-v="top">Top down</button>
+      <button data-v="zone">Poultry zone</button>
+      <button data-v="house">Broiler house</button>
+      <button data-v="aisle">Walk the aisle</button>
+      <button data-v="cut">Cutaway</button>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card" id="info" aria-live="polite">
+      <div id="sets" class="seg">
+        <button data-s="farm" class="on">Farm</button>
+        <button data-s="poultry">Poultry zone</button>
+        <button data-s="house">House</button>
+      </div>
+      <h3 id="iT">Whole farm</h3>
+      <p id="iD">Tap a number on the model or pick one below.</p>
+      <div id="parts"></div>
+    </div>
+
+    <div class="card">
+      <h2>Broiler houses</h2>
+      <div class="row"><label for="day">Day of cycle</label><span class="val" id="dayV">Day 22</span></div>
+      <input type="range" id="day" min="1" max="45" value="22">
+      <div class="row"><label for="cur">Curtains lowered</label><span class="val" id="curV">0%</span></div>
+      <input type="range" id="cur" min="0" max="100" value="0">
+      <div class="tg">
+        <button id="tAir" aria-pressed="true">Airflow</button>
+        <button id="tLit" aria-pressed="true">Lights</button>
+        <button id="tRoof" aria-pressed="true">Roofs</button>
+        <button id="tSat" aria-pressed="true">Satellite map</button>
+        <button id="tSpin" aria-pressed="false">Auto-rotate</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Farm at a glance</h2>
+      <dl id="facts"></dl>
+      <p class="note">Boundary traced from your satellite screenshot and scaled to 22 acres. Zone placement, road and gate are assumptions to adjust in the config; sizes are for the model, not a construction spec.</p>
+    </div>
+  </aside>
+</main>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
