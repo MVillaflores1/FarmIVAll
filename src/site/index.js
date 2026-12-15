@@ -24,7 +24,7 @@ export function buildSite(scene) {
   };
 
   const s = SITE.metersPerPx;
-  const outside = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), fmat(0x6f9442, { roughness: 1 }));
+  const outside = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), fmat(0xa7b39a, { roughness: 1 }));   // muted field around the farm
   outside.rotation.x = -Math.PI / 2;
   outside.position.y = -0.05;
   outside.receiveShadow = true;
@@ -61,11 +61,17 @@ export function buildSite(scene) {
   const boundary = new THREE.Group();
   scene.add(boundary);
   const traced = ring.map((p) => [...p]);
+  const veil = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x24302a, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  veil.rotation.x = -Math.PI / 2;
+  veil.position.y = 0.045;
+  veil.renderOrder = 1;
+  scene.add(veil);
+  let veilWanted = true;
   let lift = null;                              // ground height when terrain is on
   function drawBoundary() {
     boundary.children.slice().forEach((c) => { boundary.remove(c); c.traverse((o) => o.geometry?.dispose()); });
     if (!lift) {
-      boundary.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring.map(([x, z]) => V(x, 0.25, z))), new THREE.LineBasicMaterial({ color: 0xffc21a })));
+      boundary.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring.map(([x, z]) => V(x, 0.25, z))), new THREE.LineBasicMaterial({ color: 0xe8a317 })));
       fence(boundary, ring, { spacing: 5, height: 1.4 });
     } else {
       // On terrain: sample the line every few metres so it follows the ground, and set posts on the surface.
@@ -74,7 +80,7 @@ export function buildSite(scene) {
         const [x2, z2] = ring[(i + 1) % ring.length], n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 5));
         for (let k = 0; k < n; k++) { const x = x1 + ((x2 - x1) * k) / n, z = z1 + ((z2 - z1) * k) / n; pts.push(V(x, lift(x, z) + 0.4, z)); posts.push([x, z]); }
       });
-      boundary.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xffc21a })));
+      boundary.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xe8a317 })));
       const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 1.4, 0.12), FM.fence, posts.length), d = new THREE.Object3D();
       posts.forEach(([x, z], k) => { d.position.set(x, lift(x, z) + 0.7, z); d.updateMatrix(); im.setMatrixAt(k, d.matrix); });
       im.castShadow = true;
@@ -82,6 +88,12 @@ export function buildSite(scene) {
     }
     land.geometry.dispose();
     land.geometry = new THREE.ShapeGeometry(new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z))));
+    // Veil: dims the satellite outside the boundary so the farm reads first. Flat only; off on terrain.
+    veil.geometry.dispose();
+    const outer = new THREE.Shape([[-2000, -2000], [2000, -2000], [2000, 2000], [-2000, 2000]].map(([x, y]) => new THREE.Vector2(x, y)));
+    outer.holes.push(new THREE.Path(ring.map(([x, z]) => new THREE.Vector2(x, -z))));
+    veil.geometry = new THREE.ShapeGeometry(outer);
+    veil.visible = !lift && veilWanted;
   }
   drawBoundary();
   const gate = px(SITE.gatePx);
@@ -120,6 +132,7 @@ export function buildSite(scene) {
     // Replace the boundary in place (callers keep the same array).
     setBoundary(newRing) { ring.length = 0; (newRing || traced).forEach((p) => ring.push([...p])); drawBoundary(); },
     setLift(fn) { lift = fn; drawBoundary(); },
+    setVeil(on) { veilWanted = on; veil.visible = on && !lift; },
     get boundaryIsTraced() { return ring.length === traced.length && ring.every((p, i) => p[0] === traced[i][0] && p[1] === traced[i][1]); },
     parts,
     setSatellite(on) { satWanted = on; sat.visible = on && satReady; land.visible = !(on && satReady); },

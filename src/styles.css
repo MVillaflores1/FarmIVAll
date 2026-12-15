@@ -1,18 +1,21 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#eef0ec, #0d1114);
-  --panel: light-dark(#ffffff, #151b20);
-  --panel-2: light-dark(#f6f7f4, #1b2228);
-  --ink: light-dark(#17201a, #e6ebe7);
-  --mute: light-dark(#5c6a61, #93a19a);
-  --line: light-dark(#e1e5df, #263038);
-  --brand: #17633f;
-  --brand-ink: light-dark(#17633f, #6fd39c);
-  --brand-soft: light-dark(#e3f1e8, #173326);
-  --red: #c0321f;
-  --amber: #b87800;
-  --ok: light-dark(#167548, #5fcf94);
-  --sky: light-dark(#cfe3ef, #0b1824);
+  /* Field-map palette: palay green for actions, mango for the boundary and selection, rust for warnings. */
+  --bg: light-dark(#eceee8, #0f1311);
+  --panel: light-dark(#ffffff, #161b18);
+  --panel-2: light-dark(#f4f5f1, #1d2420);
+  --ink: light-dark(#1c2620, #e4e9e5);
+  --mute: light-dark(#5b665f, #97a39c);
+  --line: light-dark(#e3e6df, #29312c);
+  --brand: #2e6b3f;
+  --brand-ink: light-dark(#2e6b3f, #7fcf98);
+  --brand-soft: light-dark(#e6efe7, #1c2f22);
+  --mango: #e8a317;
+  --mango-soft: light-dark(#fdf3dc, #3a2d10);
+  --red: #a9431e;
+  --amber: #9a6a00;
+  --ok: light-dark(#2e6b3f, #7fcf98);
+  --sky: light-dark(#dce3d8, #121a16);
   --r: 10px;
   --bar: 56px;
 }
@@ -20,7 +23,7 @@
 :root[data-theme=dark] { color-scheme: dark; }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 Inter, system-ui, sans-serif; overflow: hidden; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 'Public Sans Variable', system-ui, sans-serif; font-feature-settings: 'tnum' 1; overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
@@ -280,3 +283,76 @@ table.cmp th:first-child, table.cmp td:first-child { text-align: left; color: va
 .addbtn { background: var(--brand); color: #fff; border-color: transparent; }
 .addbtn:hover { filter: brightness(1.08); }
 @media (max-width: 900px) { .addbtn span { display: none; } .addbtn { padding: 6px 8px; } }
+
+
+/* ================= Field-map refresh: quiet chrome, the parcel is the hero ================= */
+/* Headings: sentence case, no tracking. */
+.sub, #palList h4 { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 650; color: var(--ink); margin: 24px 0 8px; }
+.sub.first { margin-top: 16px; }
+#palList h4 { color: var(--mute); font-size: 12px; margin: 18px 6px 4px; }
+.tab > .sub:first-child { margin-top: 16px; }
+.title { font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+.brand strong { font-weight: 700; }
+
+/* Settings are rows on a hairline, not boxed cards. */
+.switches { gap: 0; margin-top: 4px; border-top: 1px solid var(--line); }
+.switch { min-height: 42px; padding: 0 2px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.switch:hover { background: transparent; color: var(--brand-ink); }
+.switch::after { width: 32px; height: 18px; box-shadow: inset -14px 0 0 2px var(--line), inset -14px 0 0 4px #fff; }
+.switch[aria-pressed=true]::after { box-shadow: inset 14px 0 0 2px var(--brand), inset 14px 0 0 4px #fff; }
+
+/* Fields: lighter, consistent. */
+.fld { font-weight: 550; }
+.fld input, .fld select, .fld textarea, #edDims input { background: var(--panel); border-color: color-mix(in srgb, var(--line) 60%, var(--mute)); }
+.fld input:hover, .fld select:hover, #edDims input:hover { border-color: var(--mute); }
+
+/* One map toolbar that never moves. */
+.toolbar { border-radius: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 6px 18px rgba(20,30,24,.10); }
+.toolbar button.on, .toolbar button[aria-pressed=true] { background: var(--brand); color: #fff; }
+.tsep { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--line); }
+body.editing .views { top: 12px; bottom: auto; }
+.tools { display: none; }
+.hintbar { left: 12px; bottom: 12px; background: rgba(28, 38, 32, .7); font-weight: 450; }
+body.editing .chip { bottom: 52px; }
+.actions { top: 64px; }
+
+/* Markers: small, quiet, mango when selected. */
+.tag { width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid #fff; background: var(--ink); font-size: 11px; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.tag:hover { background: var(--brand); }
+.tag.on { background: var(--mango); color: var(--ink); }
+
+/* Marker list in the side panel: a tidy two-column index. */
+.chips { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin-top: 8px; }
+.chips button { min-height: 32px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; font-size: 13px; text-align: start; }
+.chips button:hover { background: var(--panel-2); }
+.chips button b { flex: none; width: 20px; height: 20px; background: var(--ink); font-size: 10px; }
+.chips button.on { background: var(--mango-soft); }
+.chips button.on b { background: var(--mango); color: var(--ink); }
+
+/* Spacing warnings: compact rows with an icon, not alarm boxes. */
+#checks button { display: flex; gap: 10px; align-items: flex-start; padding: 8px 2px; margin: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; font-size: 13px; line-height: 1.4; }
+#checks button:hover { background: var(--panel-2); }
+#checks button svg { color: var(--red); margin-top: 1px; width: 16px; height: 16px; }
+#checks button b { color: var(--ink); font-weight: 650; }
+#checks button small { display: block; color: var(--mute); font-size: 12px; }
+#checks .chk-ok { font-weight: 550; }
+
+/* Catalog rows. */
+#palList button { padding: 7px 8px; font-weight: 450; }
+#palList button:hover { background: var(--brand-soft); border-color: transparent; }
+
+/* Segmented controls and tabs. */
+.seg button.on, .mode button.on, .mode button[aria-pressed=true] { box-shadow: 0 1px 2px rgba(0,0,0,.14); }
+.tabs button { font-weight: 550; }
+.tabs button.on { color: var(--ink); border-bottom-color: var(--mango); }
+.tabs button.on svg { color: var(--brand-ink); }
+
+/* Selection box and drawing: mango. */
+#selbox { border-color: var(--mango); background: rgba(232, 163, 23, .14); }
+
+@media (max-width: 900px) {
+  body.editing .views { top: auto; bottom: 12px; }
+  .chips { grid-template-columns: 1fr; }
+}
+#checks button svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.seg.mini button { white-space: nowrap; }

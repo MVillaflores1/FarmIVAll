@@ -1,3 +1,4 @@
+import '@fontsource-variable/public-sans';
 import * as THREE from 'three';
 import {
   createIcons, Eye, Pencil, Undo2, Redo2, Save, Search, Map as MapIcon, LayoutGrid, Warehouse, House, Footprints, Scissors, Ruler,
@@ -234,7 +235,7 @@ function planPanel() {
   refreshPlan();
   // Checks: broken spacing rules.
   $('checks').innerHTML = violations.length
-    ? violations.map((v, k) => `<button data-v="${k}"><b>${esc(world.nameOf(v.a))}</b> is ${len(v.dist)} from ${v.b ? '<b>' + esc(world.nameOf(v.b)) + '</b>' : 'the boundary'} · rule: at least ${len(+v.rule.min, 0)}</button>`).join('')
+    ? violations.map((v, k) => `<button data-v="${k}"><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span><b>${esc(world.nameOf(v.a))}</b> is ${len(v.dist)} from ${v.b ? '<b>' + esc(world.nameOf(v.b)) + '</b>' : 'the boundary'}<small>Needs at least ${len(+v.rule.min, 0)}</small></span></button>`).join('')
     : '<p class="chk-ok">All spacing rules are met.</p>';
 
   // Budget by phase, using typed costs or the materials estimate.
@@ -1107,6 +1108,12 @@ new ResizeObserver(() => {
   camera.aspect = w / hh;
   camera.updateProjectionMatrix();
   if (!framed && w > 0) { framed = true; camera.position.copy(views.farm()[0]); }
+  // Catalog opening or closing changes the map width: re-fit the whole-farm view, unless the camera was moved by hand.
+  else if (w > 0 && !tween) {
+    const [, t] = views.farm(), p = views.farm.last;
+    if (p && controls.target.distanceTo(t) < 1 && camera.position.distanceTo(p) < 2) goTo(views.farm()[0], t);
+  }
+  views.farm.last = views.farm()[0];
 }).observe(stage);
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1149,13 +1156,18 @@ function loop() {
 
   if (!tags.hidden) {
     const w = stage.clientWidth, hh = stage.clientHeight, cutOn = cutPlane.constant < 1e4;
-    parts.forEach((p, i) => {
+    // Markers that would sit on top of another hide until you zoom in; the selected one always shows.
+    const shown = [], order = parts.map((_, i) => i).sort((a, b) => tagEls[b].classList.contains('on') - tagEls[a].classList.contains('on'));
+    order.forEach((i) => {
+      const p = parts[i];
       worldOf(p, tmp);
       const cutAway = cutOn && cutPlane.distanceToPoint(tmp) < -0.5;
       tmp.project(camera);
-      const hide = tmp.z > 1 || Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05 || cutAway || (p[3] && !p[3].visible);
+      const x = (tmp.x * 0.5 + 0.5) * w, y = (-tmp.y * 0.5 + 0.5) * hh;
+      const hide = tmp.z > 1 || Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05 || cutAway || (p[3] && !p[3].visible)
+        || shown.some(([sx, sy]) => Math.abs(sx - x) < 24 && Math.abs(sy - y) < 24);
       tagEls[i].style.display = hide ? 'none' : 'block';
-      if (!hide) tagEls[i].style.transform = `translate(${(tmp.x * 0.5 + 0.5) * w}px,${(-tmp.y * 0.5 + 0.5) * hh}px)`;
+      if (!hide) { shown.push([x, y]); tagEls[i].style.transform = `translate(${x}px,${y}px)`; }
     });
   }
   requestAnimationFrame(loop);
