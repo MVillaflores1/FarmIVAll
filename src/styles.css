@@ -356,3 +356,4 @@ body.editing .chip { bottom: 52px; }
 }
 #checks button svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .seg.mini button { white-space: nowrap; }
+body.embedded .brand { visibility: hidden; width: 0; }

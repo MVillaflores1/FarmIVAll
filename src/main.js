@@ -25,6 +25,7 @@ import { schedule, parseDay, fmtDay, addDays, niceDay, today } from './plan/sche
 import { checkRules, TARGETS } from './plan/rules.js';
 import { renderSitePlan, buildingDrawing, svgToPng } from './plan/exporter.js';
 import { production } from './plan/production.js';
+import { farmRecord, starterItems, EMBED } from './prototype/farmContext.js';
 import { getDownloads, listScenarios, saveScenario, loadScenario, deleteScenario } from './editor/storage.js';
 import { createTerrain } from './site/terrain.js';
 import { sunPosition, sunVector, createWind } from './site/climate.js';
@@ -60,7 +61,10 @@ const world = createWorld(scene);
 // The layout saved on claude.ai is checked once the page is up (see below).
 const draft = readDraft();
 applySettings(draft?.settings);
-const startLayout = () => (Array.isArray(savedLayout) ? savedLayout : null) || defaultLayout();
+// PROTOTYPE: a farm made in the SaaS wizard brings its own boundary and starter buildings, and has no satellite photo.
+const protoFarm = farmRecord();
+if (protoFarm && !draft) settings.boundary = protoFarm.ring;
+const startLayout = () => (protoFarm ? starterItems(protoFarm) : null) || (Array.isArray(savedLayout) ? savedLayout : null) || defaultLayout();
 world.load(draft?.items || startLayout());
 
 const houseItems = () => world.list('broilerHouse');
@@ -419,7 +423,9 @@ toggle('tSat', 'sat', (on) => { site.setSatellite(on); if (env.terrain) updateTe
 toggle('tSpin', 'spin', (on) => (controls.autoRotate = on));
 toggle('tTags', 'tags', () => (tags.hidden = editor.on || !state.tags));
 toggle('tZones', 'zones', () => { applyPlan(); zoneLabels.hidden = !state.zones; });
-site.setSatellite(true);
+site.setSatellite(!protoFarm);
+if (protoFarm) { const t = document.getElementById('tSat'); if (t) t.setAttribute('aria-pressed', 'false'); document.querySelector('.brand span').textContent = protoFarm.name; }
+if (EMBED) document.body.classList.add('embedded');
 
 const day = $('day');
 day.max = FLOCK.days;

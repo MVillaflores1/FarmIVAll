@@ -3,7 +3,9 @@
 // - Saved: the Save button stores the layout with the artifact on claude.ai (works on any
 //   device, and Claude can read it). Outside claude.ai, Save keeps it in this browser.
 
-const DRAFT = 'farmivall-draft-v3';
+import { FARM_ID } from '../prototype/farmContext.js';
+// PROTOTYPE: each prototype farm keeps its own draft; only the demo farm uses the claude.ai save.
+const DRAFT = FARM_ID === 'demo' ? 'farmivall-draft-v3' : `farmivall-draft-v3-${FARM_ID}`;
 const OLD_DRAFT = 'farmivall-layout-v2';
 const DOC = 'layouts/current';
 const TREES = 'layouts/current-trees';
@@ -44,6 +46,7 @@ const join = (main, trees) => [...main, ...trees.map(([id, x, z, size, status, p
 
 // Returns { items, savedAt } from claude.ai, or null when there is no saved layout or no cloud.
 export async function loadSaved() {
+  if (FARM_ID !== 'demo') return null;   // PROTOTYPE farms stay in this browser
   const db = await getDb();
   if (!db) return null;
   try {
@@ -58,7 +61,7 @@ export async function loadSaved() {
 
 // Returns 'cloud' or 'browser' for where it was saved; throws if saving failed.
 export async function save(items) {
-  const db = await getDb();
+  const db = FARM_ID === 'demo' ? await getDb() : null;   // PROTOTYPE farms save to this browser only
   const savedAt = Date.now();
   if (!db) { writeDraft(items, false); return { where: 'browser', savedAt }; }
   const { main, trees } = split(items);
@@ -70,7 +73,7 @@ export async function save(items) {
 
 // ---------- scenarios: named copies of the whole plan ----------
 const SCEN = 'layouts/current/scenarios';
-const LOCAL_SCEN = 'farmivall-scenarios-v1';
+const LOCAL_SCEN = FARM_ID === 'demo' ? 'farmivall-scenarios-v1' : `farmivall-scenarios-v1-${FARM_ID}`;
 const readLocal = () => { try { return JSON.parse(localStorage.getItem(LOCAL_SCEN)) || {}; } catch (e) { return {}; } };
 const writeLocal = (o) => { try { localStorage.setItem(LOCAL_SCEN, JSON.stringify(o)); } catch (e) { /* full or unavailable */ } };
 
