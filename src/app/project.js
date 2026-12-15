@@ -74,10 +74,29 @@ function seedDemo() {
     ],
   };
 }
+// Caretaker's quarters: a 9 × 9 m concrete bungalow, 7 m enclosed plus a 2 m front porch, two bedrooms.
+const room = (id, kind, name, x, y, w, d) => ({ id, kind, name, x, y, w, d });
+export function caretakerQuarters() {
+  return {
+    id: 'caretakers-quarters', type: 'guardhouse', typeLabel: 'Guardhouse or quarters', name: 'Caretaker’s quarters',
+    mat: { frame: 'Reinforced concrete', roof: 'Long-span colour roofing', walls: 'Concrete hollow blocks', floor: 'Concrete slab' },
+    dims: { length: 9, width: 9, height: 3 }, capacity: '2 bedrooms', phase: 'Phase 1', status: 'Planned', start: new Date(Date.now() + 45 * DAY).toISOString().slice(0, 10), days: 75, cost: null,
+    notes: 'Concrete bungalow for the caretaker or workers, near the gate.',
+    design: { wallH: 2.7, rooms: [
+      room('r1', 'Bedroom', 'Bedroom 1', 0, 0, 3, 3.5), room('r2', 'Bedroom', 'Bedroom 2', 0, 3.5, 3, 3.5),
+      room('r3', 'Toilet and bath', 'Toilet and bath', 3, 0, 2, 2.5), room('r4', 'Storage', 'Storage', 3, 2.5, 2, 1.5),
+      room('r5', 'Kitchen', 'Kitchen', 5, 0, 4, 4), room('r6', 'Living and dining', 'Living and dining', 3, 4, 6, 3),
+      room('r7', 'Porch', 'Porch', 0, 7, 9, 2)] },
+    history: [{ at: Date.now(), text: 'Created' }, { at: Date.now(), text: 'Floor plan drafted: 2 bedrooms, 63 m² enclosed, 18 m² porch' }],
+  };
+}
 export function loadProject(farm) {
-  const p = read(projKey(farm.id), null);
-  if (p) return p;
-  return farm.id === 'demo' ? seedDemo() : { structures: [], tasks: [], logs: [] };
+  const p = read(projKey(farm.id), null) || (farm.id === 'demo' ? seedDemo() : { structures: [], tasks: [], logs: [] });
+  if (farm.id === 'demo' && !p.structures.some((x) => x.id === 'caretakers-quarters') && !read(`${projKey(farm.id)}-caretaker`, false)) {
+    const c = caretakerQuarters(); p.structures.push(c); queueForPlanner(farm.id, c);
+    write(`${projKey(farm.id)}-caretaker`, true); write(projKey(farm.id), p);
+  }
+  return p;
 }
 export const saveProject = (farmId, p) => write(projKey(farmId), p);
 

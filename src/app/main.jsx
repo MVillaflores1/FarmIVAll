@@ -16,7 +16,7 @@ function App() {
   useEffect(() => {
     document.body.style.margin = '0';
     const st = document.createElement('style');
-    st.textContent = '*, *::before, *::after { box-sizing: border-box; } @media (max-width: 900px) { .ov2 { grid-template-columns: 1fr !important; } }';
+    st.textContent = '*, *::before, *::after { box-sizing: border-box; } @media (max-width: 900px) { .ov2 { grid-template-columns: 1fr !important; } } .fp-side > *, .fp-side .fui-Field { min-width: 0; } .fp-side .fui-SpinButton, .fp-side .fui-Input, .fp-side .fui-Dropdown { min-width: 0; width: 100%; }';
     document.head.appendChild(st);
   }, []);
   const farm = loadFarms().find((f) => f.id === 'demo');

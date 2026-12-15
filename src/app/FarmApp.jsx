@@ -7,10 +7,11 @@ import {
 } from '@fluentui/react-components';
 import {
   GridRegular, MapRegular, BuildingRegular, BoardRegular, CalendarLtrRegular, MoneyRegular, CubeRegular, LibraryRegular, PeopleTeamRegular,
-  SettingsRegular, AddRegular, DismissRegular, NotebookRegular, DatabaseRegular, SearchRegular, WeatherSunnyRegular, PeopleRegular, HistoryRegular, WarningRegular, ChevronRightRegular, ArrowRightRegular, ClockRegular,
+  SettingsRegular, AddRegular, DismissRegular, NotebookRegular, DatabaseRegular, EditRegular, SearchRegular, WeatherSunnyRegular, PeopleRegular, HistoryRegular, WarningRegular, ChevronRightRegular, ArrowRightRegular, ClockRegular,
 } from '@fluentui/react-icons';
 import { Silhouette } from './Silhouette.jsx';
 import { StructureWizard } from './StructureWizard.jsx';
+import { FloorPlan } from './FloorPlan.jsx';
 import { ringArea, fmtArea } from './data.js';
 import { PHASES, STATUSES, STATUS_COLOR, TASK_COLS, MATERIALS, library, loadProject, saveProject, queueForPlanner, money, size } from './project.js';
 import { MANGO } from './theme.js';
@@ -20,7 +21,7 @@ const NAV = [
     ['tasks', 'Tasks', BoardRegular], ['schedule', 'Schedule', CalendarLtrRegular], ['log', 'Daily log', NotebookRegular], ['budget', 'Budget', MoneyRegular]]],
   ['Farm', [['library', 'Structure library', LibraryRegular], ['apps', 'Apps', CubeRegular], ['data', 'Data', DatabaseRegular]]],
 ];
-const PAGE_NAME = Object.fromEntries(NAV.flatMap(([, l]) => l.map(([k, n]) => [k, n])));
+const PAGE_NAME = { ...Object.fromEntries(NAV.flatMap(([, l]) => l.map(([k, n]) => [k, n]))), design: 'Floor plan' };
 const DAY = 86400000;
 const dfmt = (iso) => (iso ? new Date(iso + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—');
 const when = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -50,6 +51,7 @@ export function FarmApp({ farm }) {
   const [taskDlg, setTaskDlg] = useState(null);
   const [cmd, setCmd] = useState(false);
   const [logDlg, setLogDlg] = useState(false);
+  const [designId, setDesignId] = useState(null);
   // Keyboard: Ctrl/Cmd+K opens the command menu; C, T and L create things (not while typing).
   useEffect(() => {
     const k = (e) => {
@@ -107,9 +109,11 @@ export function FarmApp({ farm }) {
           </Button>
           <Tooltip content="Add structure (C)" relationship="label"><Button appearance="primary" icon={<AddRegular />} onClick={() => setWizard(true)}>Add structure</Button></Tooltip>
         </div>
-        <div style={{ flex: 1, minHeight: 0, overflowY: page === 'site' ? 'hidden' : 'auto' }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: page === 'site' || page === 'design' ? 'hidden' : 'auto' }}>
         {page === 'overview' && <Overview {...props} />}
         {page === 'log' && <DailyLog {...props} />}
+        {page === 'design' && proj.structures.find((x) => x.id === designId) && <FloorPlan key={designId} st={proj.structures.find((x) => x.id === designId)}
+          onBack={() => setPage('structures')} onSave={(patch, note) => editStructure(designId, patch, note)} />}
         {page === 'library' && <Library {...props} />}
         {page === 'structures' && <Structures {...props} />}
         {page === 'tasks' && <Tasks {...props} />}
@@ -125,7 +129,7 @@ export function FarmApp({ farm }) {
       <CommandMenu open={cmd} close={() => setCmd(false)} go={setPage} structures={proj.structures} openSt={setOpenId}
         actions={[['Add structure', () => setWizard(true), 'C'], ['Add task', () => setTaskDlg({}), 'T'], ['Add daily log entry', () => { setPage('log'); setLogDlg(true); }, 'L']]} />
       <StructureWizard open={wizard} onClose={() => setWizard(false)} onCreate={addStructure} structures={proj.structures} onOpenExisting={(id) => { setOpenId(id); }} />
-      <StructureDrawer st={proj.structures.find((x) => x.id === openId)} onClose={() => setOpenId(null)} edit={editStructure} tasks={proj.tasks} showOnPlan={() => { setOpenId(null); setPage('site'); }} />
+      <StructureDrawer st={proj.structures.find((x) => x.id === openId)} onClose={() => setOpenId(null)} edit={editStructure} tasks={proj.tasks} showOnPlan={() => { setOpenId(null); setPage('site'); }} design={(id) => { setOpenId(null); setDesignId(id); setPage('design'); }} />
       <TaskDialog dlg={taskDlg} close={() => setTaskDlg(null)} structures={proj.structures} save={(t) => update((p) => {
         const i = p.tasks.findIndex((x) => x.id === t.id); if (i >= 0) p.tasks[i] = t; else p.tasks.push(t); return p;
       })} />
@@ -239,7 +243,7 @@ function Structures({ s, proj, open, add }) {
   );
 }
 
-function StructureDrawer({ st, onClose, edit, tasks, showOnPlan }) {
+function StructureDrawer({ st, onClose, edit, tasks, showOnPlan, design }) {
   const [cost, setCost] = useState('');
   const [note, setNote] = useState('');
   useEffect(() => { setCost(st?.cost ?? ''); setNote(''); }, [st?.id]);
@@ -268,7 +272,12 @@ function StructureDrawer({ st, onClose, edit, tasks, showOnPlan }) {
         <Text weight="semibold" block style={{ margin: '20px 0 4px' }}>Size</Text>
         <Text block>{size(st.dims)}{st.dims.length && st.dims.width ? ` · ${(st.dims.length * st.dims.width).toLocaleString()} m² footprint` : ''}</Text>
         <Text block style={{ marginTop: 4 }}>Starts {dfmt(st.start)}, about {st.days} days to build</Text>
-        <Button icon={<MapRegular />} style={{ marginTop: 14 }} onClick={showOnPlan}>Show on site plan</Button>
+        {st.design?.rooms?.length > 0 && <Text block style={{ marginTop: 4 }}>Floor plan: {st.design.rooms.length} rooms ({st.design.rooms.map((r) => r.name).join(', ')})</Text>}
+        <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+          {!['roadPath', 'fencePath', 'solarRow', 'lagoon', 'waterTank'].includes(library().find((t) => t.key === st.type)?.planner) &&
+            <Button appearance="primary" icon={<EditRegular />} onClick={() => design(st.id)}>{st.design?.rooms?.length ? 'Open floor plan' : 'Design floor plan'}</Button>}
+          <Button icon={<MapRegular />} onClick={showOnPlan}>Show on site plan</Button>
+        </div>
         {linked.length > 0 && <><Text weight="semibold" block style={{ margin: '20px 0 6px' }}>Tasks</Text>
           {linked.map((t) => <Text key={t.id} block size={300}>{t.col === 'Done' ? '✓ ' : '• '}{t.title} · {t.col}</Text>)}</>}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '24px 0 8px' }}><HistoryRegular /><Text weight="semibold">History</Text></div>
