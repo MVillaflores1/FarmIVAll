@@ -25,7 +25,7 @@ import { schedule, parseDay, fmtDay, addDays, niceDay, today } from './plan/sche
 import { checkRules, TARGETS } from './plan/rules.js';
 import { renderSitePlan, buildingDrawing, svgToPng } from './plan/exporter.js';
 import { production } from './plan/production.js';
-import { farmRecord, starterItems, EMBED } from './prototype/farmContext.js';
+import { farmRecord, starterItems, EMBED, FARM_ID } from './prototype/farmContext.js';
 import { getDownloads, listScenarios, saveScenario, loadScenario, deleteScenario } from './editor/storage.js';
 import { createTerrain } from './site/terrain.js';
 import { sunPosition, sunVector, createWind } from './site/climate.js';
@@ -112,17 +112,17 @@ function showSet(name) {
   active = name;
   parts = sets[name]();
   tags.innerHTML = parts.map((p, i) => `<button class="tag" data-i="${i}" aria-label="${esc(p[0])}">${i + 1}</button>`).join('');
-  list.innerHTML = parts.map((p, i) => `<button data-i="${i}"><b>${i + 1}</b>${esc(p[0])}</button>`).join('');
+  list.innerHTML = `<option value="">${parts.length} items on the map: choose one</option>` + parts.map((p, i) => `<option value="${i}">${i + 1}. ${esc(p[0])}</option>`).join('');
   tagEls = [...tags.children];
   listEls = [...list.children];
   document.querySelectorAll('#sets button').forEach((b) => b.classList.toggle('on', b.dataset.s === name));
   $('iT').textContent = name === 'farm' ? 'Whole farm' : (focusHouse() ? world.nameOf(focusHouse()) : 'No broiler house yet');
-  $('iD').textContent = parts.length ? 'Tap a number, or tap anything on the model, to see what it is.' : 'Add a broiler house in the editor first.';
+  $('iD').textContent = parts.length ? 'Pick an item below, or click a number or anything on the model.' : 'Add a broiler house in the editor first.';
 }
 function pick(i, fly) {
   const p = parts[i];
   tagEls.forEach((e, j) => e.classList.toggle('on', j === i));
-  listEls.forEach((e, j) => e.classList.toggle('on', j === i));
+  list.value = String(i);
   $('iT').textContent = p[0];
   $('iD').textContent = p[2];
   if (fly) {
@@ -133,7 +133,7 @@ function pick(i, fly) {
   }
 }
 tags.addEventListener('click', (e) => { const b = e.target.closest('.tag'); if (b) pick(+b.dataset.i, false); });
-list.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pick(+b.dataset.i, true); });
+list.addEventListener('change', () => { if (list.value !== '') pick(+list.value, true); });
 document.querySelectorAll('#sets button').forEach((b) => b.addEventListener('click', () => showSet(b.dataset.s)));
 
 // ---------- camera views ----------
@@ -516,7 +516,21 @@ function openCatalog() {
   q.focus();
   $('palette').scrollIntoView?.({ block: 'nearest' });
 }
-$('addBtn').addEventListener('click', openCatalog);
+$('addBtn').addEventListener('click', () => (EMBED && parent !== window ? parent.postMessage({ type: 'farmivall:add-structure' }, location.origin) : openCatalog()));
+// PROTOTYPE: structures added through the workspace's quiz arrive queued in localStorage (or by message) and are placed here.
+function placeQueued() {
+  if (!protoFarm && FARM_ID === 'demo' && !EMBED) return;
+  const key = `PROTOTYPE-farmivall-pending-${FARM_ID}`;
+  let q = [];
+  try { q = JSON.parse(localStorage.getItem(key)) || []; localStorage.removeItem(key); } catch (e) { return; }
+  q.forEach((d, k) => {
+    const t = controls.target;
+    editor.addItem({ ...d, x: +(t.x + 6 + k * 14).toFixed(1), z: +(t.z + 6).toFixed(1) });
+  });
+  if (q.length) { setMode(true); showTab('details'); }
+}
+addEventListener('message', (e) => { if (e.origin === location.origin && e.data?.type === 'farmivall:place-queued') placeQueued(); });
+setTimeout(placeQueued, 800);
 addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() !== 'a' || e.ctrlKey || e.metaKey || e.altKey) return;
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;

@@ -357,3 +357,14 @@ body.editing .chip { bottom: 52px; }
 #checks button svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .seg.mini button { white-space: nowrap; }
 body.embedded .brand { visibility: hidden; width: 0; }
+
+/* Jump-to dropdown for the items on the map */
+.fld.jump { margin-top: 12px; }
+.fld.jump select { min-height: 40px; }
+/* PROTOTYPE embed: inside the project workspace the 3D view is the site plan only. Budget, schedule and
+   livestock live in the workspace; house walkthrough views are hidden. */
+body.embedded .tabs button[data-tab=plan], body.embedded .tabs button[data-tab=flock],
+body.embedded #views [data-v=house], body.embedded #views [data-v=aisle], body.embedded #views [data-v=cut],
+body.embedded #sets { display: none !important; }
+body.embedded .tabs { grid-template-columns: repeat(3, 1fr); }
+body.embedded .topbar .brand { visibility: hidden; }
