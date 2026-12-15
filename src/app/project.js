@@ -84,7 +84,7 @@ export function caretakerQuarters() {
     notes: 'Concrete bungalow for the caretaker or workers, near the gate.',
     design: { wallH: 2.7, rooms: [
       room('r1', 'Bedroom', 'Bedroom 1', 0, 0, 3, 3.5), room('r2', 'Bedroom', 'Bedroom 2', 0, 3.5, 3, 3.5),
-      room('r3', 'Toilet and bath', 'Toilet and bath', 3, 0, 2, 2.5), room('r4', 'Storage', 'Storage', 3, 2.5, 2, 1.5),
+      room('r3', 'Toilet and bath', 'Toilet and bath', 3, 0, 2, 2.5), room('r4', 'Hallway', 'Hall', 3, 2.5, 2, 1.5),
       room('r5', 'Kitchen', 'Kitchen', 5, 0, 4, 4), room('r6', 'Living and dining', 'Living and dining', 3, 4, 6, 3),
       room('r7', 'Porch', 'Porch', 0, 7, 9, 2)] },
     history: [{ at: Date.now(), text: 'Created' }, { at: Date.now(), text: 'Floor plan drafted: 2 bedrooms, 63 m² enclosed, 18 m² porch' }],

@@ -1,44 +1,131 @@
-// Floor plan designer for one structure: rooms you drag and resize on the footprint, code checks, rough quantities, 3D preview.
+// Floor plan designer for one structure, in the manner of a drafting tool.
+// 2D: a drawing sheet with grid, walls with thickness, doors and windows, dimension lines, snapping, pan and zoom, measuring, undo.
+// 3D: the same model with wall openings, a roof, standard views, perspective or orthographic projection and a section cut.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Badge, Button, Dropdown, Field, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, SpinButton, Tab, TabList, Text, Title2, tokens } from '@fluentui/react-components';
-import { AddRegular, DeleteRegular, WarningRegular, CheckmarkCircleRegular, ArrowLeftRegular, SaveRegular } from '@fluentui/react-icons';
-import { Option } from '@fluentui/react-components';
+import {
+  Badge, Button, Dropdown, Field, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Option, Slider, SpinButton, Switch, Tab, TabList, Text, Title2,
+  ToggleButton, Tooltip, tokens,
+} from '@fluentui/react-components';
+import {
+  AddRegular, DeleteRegular, WarningRegular, CheckmarkCircleRegular, ArrowLeftRegular, SaveRegular, CursorRegular, DoorRegular, WindowRegular, RulerRegular,
+  HandRightRegular, ZoomFitRegular, WandRegular, FlipHorizontalRegular, SquareRegular, ArrowUndoRegular, ArrowRedoRegular,
+} from '@fluentui/react-icons';
 import { MANGO } from './theme.js';
 
 // Room kinds, their plan colours, and the National Building Code (PD 1096, Sec. 806) minimums where they apply.
 export const ROOMS = {
-  Bedroom: { color: '#dbe8f5', min: [6, 2] }, 'Living and dining': { color: '#f3ead7', min: [6, 2] }, Kitchen: { color: '#f8dfcf', min: [3, 1.5] },
-  'Toilet and bath': { color: '#d6efef', min: [1.2, 0.9] }, Office: { color: '#e6e1f3', min: [6, 2] }, Storage: { color: '#e9e9e4' },
+  Bedroom: { color: '#dbe8f5', min: [6, 2], light: true }, 'Living and dining': { color: '#f3ead7', min: [6, 2], light: true }, Kitchen: { color: '#f8dfcf', min: [3, 1.5], light: true },
+  'Toilet and bath': { color: '#d6efef', min: [1.2, 0.9] }, Office: { color: '#e6e1f3', min: [6, 2], light: true }, Hallway: { color: '#f1efe6' }, Storage: { color: '#e9e9e4' },
   Laundry: { color: '#e3eedd' }, Porch: { color: '#eef3e6', outdoor: true },
 };
-const SNAP = 0.25, snap = (v) => Math.round(v / SNAP) * SNAP;
+const T = 0.15;                     // wall thickness, m
+const K = 50;                       // drawing units per metre
+const DOOR_H = 2.1, SILL = 0.9, WIN_H = 1.2;
+const INK = '#1c2620', DIM = '#3f5b8a';
 const area = (r) => r.w * r.d;
+const r2 = (v) => +v.toFixed(2);
+const fmt = (v) => v.toFixed(2);
+const outdoor = (r) => !!ROOMS[r.kind]?.outdoor;
 const overlap = (a, b) => a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.d - 1e-6 && b.y < a.y + a.d - 1e-6;
+const roomSides = (r) => [
+  { side: 'N', axis: 'h', c: r.y, a: r.x, b: r.x + r.w }, { side: 'S', axis: 'h', c: r.y + r.d, a: r.x, b: r.x + r.w },
+  { side: 'W', axis: 'v', c: r.x, a: r.y, b: r.y + r.d }, { side: 'E', axis: 'v', c: r.x + r.w, a: r.y, b: r.y + r.d },
+];
+// An opening sits on one wall of one room: `pos` metres from that wall's start. This gives its place on the sheet.
+export function absOpening(o, rooms) {
+  const r = rooms.find((x) => x.id === o.room); if (!r) return null;
+  const s = roomSides(r).find((x) => x.side === o.side);
+  const inward = { N: [0, 1], S: [0, -1], W: [1, 0], E: [-1, 0] }[o.side];
+  return { ...o, axis: s.axis, c: s.c, a: s.a + o.pos, b: s.a + o.pos + o.width, inward };
+}
+const onSide = (s, o) => o && o.axis === s.axis && Math.abs(o.c - s.c) < 0.02 && o.a < s.b - 0.01 && o.b > s.a + 0.01;
 
-export function checks(rooms, L, W) {
-  const out = [];
+// A sensible first set of doors and windows: every room reachable from the living room or hall, windows on outside walls.
+export function autoOpenings(rooms) {
+  const out = []; let n = 0;
+  const add = (type, r, side, pos, width) => out.push({ id: `${type[0]}${++n}-${Math.random().toString(36).slice(2, 6)}`, type, room: r.id, side, pos: r2(Math.max(0.05, pos)), width });
+  const inside = rooms.filter((r) => !outdoor(r));
+  if (!inside.length) return out;
+  const shared = (r, b) => {
+    for (const s of roomSides(r)) for (const t of roomSides(b)) {
+      if (s.axis === t.axis && s.side !== t.side && Math.abs(s.c - t.c) < 0.02) { const a = Math.max(s.a, t.a), e = Math.min(s.b, t.b); if (e - a >= 0.9) return { side: s.side, a: a - s.a, len: e - a }; }
+    }
+    return null;
+  };
+  const exterior = (r, s) => {
+    const m = (s.a + s.b) / 2, d = 0.1, [px, py] = s.axis === 'h' ? [m, s.c + (s.side === 'N' ? -d : d)] : [s.c + (s.side === 'W' ? -d : d), m];
+    return !inside.some((b) => b !== r && px > b.x && px < b.x + b.w && py > b.y && py < b.y + b.d);
+  };
+  const hub = inside.find((r) => r.kind === 'Living and dining') || inside.find((r) => r.kind === 'Hallway') || [...inside].sort((a, b) => area(b) - area(a))[0];
+  const prio = (r) => (['Living and dining', 'Hallway'].includes(r.kind) ? 0 : r.kind === 'Bedroom' ? 2 : r.kind === 'Toilet and bath' ? 3 : 1);
+  const dw = (r) => (r.kind === 'Toilet and bath' ? 0.7 : 0.8);
+  const done = new Set([hub.id]);
+  for (;;) {
+    let best = null;
+    inside.filter((r) => !done.has(r.id)).forEach((r) => inside.filter((b) => done.has(b.id)).forEach((b) => {
+      const sh = shared(r, b); if (!sh) return;
+      const score = prio(b) * 10 + prio(r);
+      if (!best || score < best.score) best = { r, sh, score };
+    }));
+    if (!best) break;
+    const w = dw(best.r); add('door', best.r, best.sh.side, best.sh.a + (best.sh.len - w) / 2, w); done.add(best.r.id);
+  }
+  const entry = (r) => {
+    const porch = rooms.filter(outdoor).map((p) => shared(r, p)).find(Boolean);
+    if (porch) { add('door', r, porch.side, porch.a + (porch.len - 0.9) / 2, 0.9); return; }
+    const s = ['S', 'E', 'W', 'N'].map((k) => roomSides(r).find((x) => x.side === k)).find((x) => x.b - x.a >= 1.2 && exterior(r, x));
+    if (s) add('door', r, s.side, (s.b - s.a - 0.9) / 2, 0.9);
+  };
+  entry(hub); inside.filter((r) => !done.has(r.id)).forEach(entry);
+  inside.forEach((r) => {
+    const want = { Bedroom: 1.2, 'Living and dining': 1.5, Kitchen: 1.0, Office: 1.2, 'Toilet and bath': 0.6, Laundry: 0.8 }[r.kind]; if (!want) return;
+    let count = 0;
+    roomSides(r).forEach((s) => {
+      const len = s.b - s.a;
+      if (len < want + 0.6 || !exterior(r, s) || out.some((o) => o.room === r.id && o.side === s.side)) return;
+      if (r.kind === 'Toilet and bath' && count) return;
+      add('window', r, s.side, (len - want) / 2, want); count++;
+    });
+  });
+  return out;
+}
+
+export function checks(rooms, L, W, openings = []) {
+  const out = [], abs = openings.map((o) => absOpening(o, rooms)).filter(Boolean);
+  const has = (r, type) => roomSides(r).some((s) => abs.some((o) => o.type === type && onSide(s, o)));
   rooms.forEach((r) => {
     const m = ROOMS[r.kind]?.min;
     if (m && (area(r) < m[0] - 1e-6 || Math.min(r.w, r.d) < m[1] - 1e-6)) out.push({ room: r.id, text: `${r.name} is ${area(r).toFixed(1)} m², ${Math.min(r.w, r.d)} m wide. The building code minimum for a ${r.kind.toLowerCase()} is ${m[0]} m² and ${m[1]} m.` });
     if (r.x < -1e-6 || r.y < -1e-6 || r.x + r.w > L + 1e-6 || r.y + r.d > W + 1e-6) out.push({ room: r.id, text: `${r.name} goes past the building's footprint.` });
+    if (!outdoor(r) && openings.length) {
+      if (!has(r, 'door')) out.push({ room: r.id, text: `${r.name} has no door.` });
+      if (ROOMS[r.kind]?.light && !has(r, 'window')) out.push({ room: r.id, text: `${r.name} has no window for daylight and air.` });
+    }
   });
   rooms.forEach((a, i) => rooms.slice(i + 1).forEach((b) => overlap(a, b) && out.push({ room: b.id, text: `${a.name} and ${b.name} overlap.` })));
   return out;
 }
-// Rough wall quantities: shared walls counted once (half of each room perimeter plus half the outside wall).
-export function quantities(rooms, L, W, H) {
-  const inside = rooms.filter((r) => !ROOMS[r.kind]?.outdoor);
+// Rough wall quantities: shared walls counted once; door and window openings taken out.
+export function quantities(rooms, L, W, H, openings = []) {
+  const inside = rooms.filter((r) => !outdoor(r));
   const enclosed = inside.reduce((t, r) => t + area(r), 0);
   // Half of every room's perimeter counts each shared wall once but each outside wall only half,
   // so add half the perimeter of the enclosed block.
   const bx = inside.length ? Math.max(...inside.map((r) => r.x + r.w)) - Math.min(...inside.map((r) => r.x)) : 0;
   const by = inside.length ? Math.max(...inside.map((r) => r.y + r.d)) - Math.min(...inside.map((r) => r.y)) : 0;
   const wallLen = inside.reduce((t, r) => t + (r.w + r.d), 0) + bx + by;
-  const wallArea = wallLen * H;
-  return { enclosed, porch: rooms.filter((r) => ROOMS[r.kind]?.outdoor).reduce((t, r) => t + area(r), 0), wallLen, wallArea, blocks: Math.ceil(wallArea * 12.5), slab: L * W };
+  const live = openings.filter((o) => inside.some((r) => r.id === o.room));
+  const openArea = live.reduce((t, o) => t + o.width * (o.type === 'door' ? Math.min(DOOR_H, H) : WIN_H), 0);
+  const wallArea = Math.max(0, wallLen * H - openArea);
+  return { enclosed, porch: rooms.filter(outdoor).reduce((t, r) => t + area(r), 0), wallLen, wallArea, openArea, blocks: Math.ceil(wallArea * 12.5), slab: L * W,
+    doors: live.filter((o) => o.type === 'door').length, windows: live.filter((o) => o.type === 'window').length };
 }
+
+const TOOLS = [['select', 'Select and move', 'V', CursorRegular], ['door', 'Door: click a wall', 'D', DoorRegular], ['window', 'Window: click a wall', 'W', WindowRegular],
+  ['measure', 'Measure: click two points', 'M', RulerRegular], ['pan', 'Pan the sheet', 'H', HandRightRegular]];
+const SNAPS = [0.05, 0.1, 0.25, 0.5];
 
 // `embedded`: used inside the Add structure quiz. No title bar or save button; changes go to onChange as they happen,
 // and `extraLeft` (materials, templates) sits at the top of the left panel.
@@ -46,130 +133,348 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
   const [L, setL] = useState(st.dims.length || 9);
   const [W, setW] = useState(st.dims.width || 7);
   const [H, setH] = useState(st.design?.wallH || 2.7);
+  const [roof, setRoof] = useState(st.design?.roof || 'None');
   const [rooms, setRooms] = useState(() => st.design?.rooms?.map((r) => ({ ...r })) || []);
-  const [sel, setSel] = useState(rooms[0]?.id);
+  const [openings, setOpenings] = useState(() => st.design?.openings?.map((o) => ({ ...o })) || autoOpenings(st.design?.rooms || []));
+  const [sel, setSel] = useState(() => (rooms[0] ? { t: 'room', id: rooms[0].id } : null));
   const [view, setView] = useState('plan');
+  const [tool, setTool] = useState('select');
+  const [drawKind, setDrawKind] = useState('Bedroom');
+  const [step, setStep] = useState(0.25);
+  const [dims, setDims] = useState(true);
   const [dirty, setDirty] = useState(false);
-  const svg = useRef(null), drag = useRef(null);
-  const change = (fn) => { setRooms((rs) => fn(rs.map((r) => ({ ...r })))); setDirty(true); };
-  const room = rooms.find((r) => r.id === sel);
-  const issues = useMemo(() => checks(rooms, L, W), [rooms, L, W]);
-  const q = useMemo(() => quantities(rooms, L, W, H), [rooms, L, W, H]);
-  const bad = new Set(issues.map((i) => i.room));
-  useEffect(() => { if (embedded) onChange?.({ dims: { ...st.dims, length: L, width: W, height: Math.max(st.dims.height || 0, H + 0.3) }, design: { rooms, wallH: H } }); }, [rooms, L, W, H]);
+  const [cursor, setCursor] = useState(null);
+  const [meas, setMeas] = useState(null);           // { a: [x, y], b: [x, y] | null }
+  const [box, setBox] = useState(null);             // room being drawn
+  const fitBox = () => ({ x: -1.8 * K, y: -1.8 * K, w: (L + 3.4) * K, h: (W + 3.8) * K });
+  const [vb, setVb] = useState(fitBox);
+  const [, bump] = useState(0);
+  const svg = useRef(null), drag = useRef(null), hist = useRef({ u: [], r: [] }), keys = useRef(null);
+  const state = { L, W, H, roof, rooms, openings };
+  const sn = (v) => r2(Math.round(v / step) * step);
 
-  // Plan geometry: 1 m = K px, with a margin for dimension labels.
-  const PAD = 36, K = Math.min(embedded ? 560 / L : 700 / L, embedded ? 380 / W : 460 / W);
-  const px = (m) => PAD + m * K;
-  const toM = (e) => { const r = svg.current.getBoundingClientRect(), s = (PAD * 2 + L * K) / r.width; return [((e.clientX - r.left) * s - PAD) / K, ((e.clientY - r.top) * s - PAD) / K]; };
-  const down = (e, r, mode) => { e.stopPropagation(); e.currentTarget.setPointerCapture?.(e.pointerId); setSel(r.id); const [mx, my] = toM(e); drag.current = { id: r.id, mode, mx, my, o: { ...r } }; };
-  const move = (e) => {
-    const d = drag.current; if (!d) return;
-    const [mx, my] = toM(e), dx = mx - d.mx, dy = my - d.my;
-    change((rs) => rs.map((r) => r.id !== d.id ? r : d.mode === 'move'
-      ? { ...r, x: snap(Math.min(Math.max(0, d.o.x + dx), L - r.w)), y: snap(Math.min(Math.max(0, d.o.y + dy), W - r.d)) }
-      : { ...r, w: Math.max(SNAP * 2, snap(Math.min(d.o.w + dx, L - r.x))), d: Math.max(SNAP * 2, snap(Math.min(d.o.d + dy, W - r.y))) }));
+  // Undo and redo: a snapshot before each change.
+  const mark = () => { hist.current.u.push(JSON.stringify(state)); if (hist.current.u.length > 80) hist.current.u.shift(); hist.current.r = []; setDirty(true); bump((n) => n + 1); };
+  const restore = (s) => { const x = JSON.parse(s); setL(x.L); setW(x.W); setH(x.H); setRoof(x.roof); setRooms(x.rooms); setOpenings(x.openings); setDirty(true); };
+  const undo = () => { const h = hist.current; if (!h.u.length) return; h.r.push(JSON.stringify(state)); restore(h.u.pop()); bump((n) => n + 1); };
+  const redo = () => { const h = hist.current; if (!h.r.length) return; h.u.push(JSON.stringify(state)); restore(h.r.pop()); bump((n) => n + 1); };
+
+  const room = sel?.t === 'room' ? rooms.find((r) => r.id === sel.id) : null;
+  const opening = sel?.t === 'opening' ? openings.find((o) => o.id === sel.id) : null;
+  const abs = useMemo(() => openings.map((o) => absOpening(o, rooms)).filter(Boolean), [openings, rooms]);
+  const issues = useMemo(() => checks(rooms, L, W, openings), [rooms, L, W, openings]);
+  const q = useMemo(() => quantities(rooms, L, W, H, openings), [rooms, L, W, H, openings]);
+  const bad = new Set(issues.map((i) => i.room));
+  useEffect(() => { if (embedded) onChange?.({ dims: { ...st.dims, length: L, width: W, height: Math.max(st.dims.height || 0, H + 0.3) }, design: { rooms, wallH: H, openings, roof } }); }, [rooms, openings, L, W, H, roof]);
+
+  // ----- sheet geometry and pointer work -----
+  const toM = (e) => { const p = svg.current.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const m = p.matrixTransform(svg.current.getScreenCTM().inverse()); return [m.x / K, m.y / K]; };
+  const sideOf = (o) => { const r = rooms.find((x) => x.id === o.room); return r ? (o.side === 'N' || o.side === 'S' ? r.w : r.d) : 0; };
+  const nearestWall = (mx, my) => {
+    let best = null;
+    rooms.filter((r) => !outdoor(r)).forEach((r) => roomSides(r).forEach((s) => {
+      const along = s.axis === 'h' ? mx : my, across = s.axis === 'h' ? my : mx;
+      if (along < s.a || along > s.b) return;
+      const d = Math.abs(across - s.c);
+      if (d < 0.45 && (!best || d < best.d)) best = { r, s, d, along };
+    }));
+    return best;
   };
-  const add = (kind) => {
+  const down = (e) => {
+    const [mx, my] = toM(e);
+    if (tool === 'pan' || e.button === 1) { svg.current.setPointerCapture?.(e.pointerId); drag.current = { mode: 'pan', cx: e.clientX, cy: e.clientY, vb, k: 1 / svg.current.getScreenCTM().a }; return; }
+    if (e.button !== 0) return;
+    if (tool === 'measure') { setMeas(meas && !meas.b ? { a: meas.a, b: [sn(mx), sn(my)] } : { a: [sn(mx), sn(my)], b: null }); return; }
+    if (tool === 'door' || tool === 'window') {
+      const hit = nearestWall(mx, my); if (!hit) return;
+      const width = tool === 'door' ? 0.8 : 1.2, len = hit.s.b - hit.s.a; if (len < width + 0.1) return;
+      const o = { id: `${tool[0]}-${Math.random().toString(36).slice(2, 7)}`, type: tool, room: hit.r.id, side: hit.s.side, width, pos: r2(Math.min(Math.max(0.05, sn(hit.along - hit.s.a - width / 2)), len - width - 0.05)) };
+      mark(); setOpenings([...openings, o]); setSel({ t: 'opening', id: o.id }); return;
+    }
+    if (tool === 'room') { svg.current.setPointerCapture?.(e.pointerId); drag.current = { mode: 'draw', x0: sn(mx), y0: sn(my) }; setBox({ x: sn(mx), y: sn(my), w: 0, d: 0 }); return; }
+    setSel(null);
+  };
+  const grab = (e, target, mode) => {
+    if (tool !== 'select' || e.button !== 0) return;
+    e.stopPropagation(); svg.current.setPointerCapture?.(e.pointerId);
+    const [mx, my] = toM(e);
+    setSel(mode === 'open' ? { t: 'opening', id: target.id } : { t: 'room', id: target.id });
+    drag.current = { mode, id: target.id, mx, my, o: { ...target } };
+  };
+  const move = (e) => {
+    const [mx, my] = toM(e); setCursor([mx, my]);
+    const d = drag.current; if (!d) return;
+    if (d.mode === 'pan') { setVb({ ...d.vb, x: d.vb.x - (e.clientX - d.cx) * d.k, y: d.vb.y - (e.clientY - d.cy) * d.k }); return; }
+    if (d.mode === 'draw') { const x1 = sn(mx), y1 = sn(my); setBox({ x: Math.min(d.x0, x1), y: Math.min(d.y0, y1), w: Math.abs(x1 - d.x0), d: Math.abs(y1 - d.y0) }); return; }
+    if (!d.marked) { mark(); d.marked = true; }
+    const dx = mx - d.mx, dy = my - d.my;
+    if (d.mode === 'open') {
+      const r = rooms.find((x) => x.id === d.o.room); if (!r) return;
+      const h = d.o.side === 'N' || d.o.side === 'S', len = h ? r.w : r.d, along = (h ? mx - r.x : my - r.y) - d.o.width / 2;
+      setOpenings((os) => os.map((o) => (o.id === d.id ? { ...o, pos: r2(Math.min(Math.max(0.05, sn(along)), Math.max(0.05, len - o.width - 0.05))) } : o)));
+      return;
+    }
+    setRooms((rs) => rs.map((r) => r.id !== d.id ? r : d.mode === 'move'
+      ? { ...r, x: sn(Math.min(Math.max(0, d.o.x + dx), L - r.w)), y: sn(Math.min(Math.max(0, d.o.y + dy), W - r.d)) }
+      : { ...r, w: Math.max(0.5, sn(Math.min(d.o.w + dx, L - r.x))), d: Math.max(0.5, sn(Math.min(d.o.d + dy, W - r.y))) }));
+  };
+  const up = () => {
+    const d = drag.current; drag.current = null;
+    if (d?.mode === 'draw') {
+      if (box && box.w >= 0.5 && box.d >= 0.5) {
+        const n = rooms.filter((r) => r.kind === drawKind).length + 1;
+        const r = { id: 'r' + Date.now().toString(36), kind: drawKind, name: drawKind === 'Bedroom' ? `Bedroom ${n}` : n > 1 ? `${drawKind} ${n}` : drawKind, ...box };
+        mark(); setRooms([...rooms, r]); setSel({ t: 'room', id: r.id });
+      }
+      setBox(null); setTool('select');
+    }
+  };
+  // Wheel zooms about the pointer.
+  useEffect(() => {
+    const el = svg.current; if (!el) return undefined;
+    const wheel = (e) => {
+      e.preventDefault();
+      const p = el.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const c = p.matrixTransform(el.getScreenCTM().inverse());
+      setVb((v) => { const f = Math.exp(e.deltaY * 0.0015), w = Math.min(Math.max(v.w * f, 3 * K), 200 * K), k = w / v.w; return { x: c.x - (c.x - v.x) * k, y: c.y - (c.y - v.y) * k, w, h: v.h * k }; });
+    };
+    el.addEventListener('wheel', wheel, { passive: false }); return () => el.removeEventListener('wheel', wheel);
+  }, [view]);
+
+  // ----- edits from the panels -----
+  const addRoom = (kind) => {
     const n = rooms.filter((r) => r.kind === kind).length + 1, w = Math.min(3, L), d = Math.min(ROOMS[kind].outdoor ? 2 : 3, W);
     const r = { id: 'r' + Date.now().toString(36), kind, name: kind === 'Bedroom' ? `Bedroom ${n}` : n > 1 ? `${kind} ${n}` : kind, x: 0, y: 0, w, d };
-    change((rs) => [...rs, r]); setSel(r.id);
+    mark(); setRooms([...rooms, r]); setSel({ t: 'room', id: r.id });
   };
-  const set = (k, v) => change((rs) => rs.map((r) => (r.id === sel ? { ...r, [k]: v } : r)));
-  const save = () => { onSave({ dims: { ...st.dims, length: L, width: W }, design: { rooms, wallH: H } }, `Floor plan saved: ${rooms.length} rooms, ${q.enclosed.toFixed(0)} m² enclosed`); setDirty(false); };
+  const setR = (k, v) => { mark(); setRooms(rooms.map((r) => (r.id === sel.id ? { ...r, [k]: v } : r))); };
+  const setO = (k, v) => { mark(); setOpenings(openings.map((o) => (o.id === sel.id ? { ...o, [k]: v, ...(k === 'width' ? { pos: r2(Math.max(0.05, Math.min(o.pos, sideOf(o) - v - 0.05))) } : {}) } : o))); };
+  const remove = () => {
+    if (!sel) return; mark();
+    if (sel.t === 'room') { setRooms(rooms.filter((r) => r.id !== sel.id)); setOpenings(openings.filter((o) => o.room !== sel.id)); } else setOpenings(openings.filter((o) => o.id !== sel.id));
+    setSel(null);
+  };
+  const nudge = (dx, dy) => { if (!room) return; mark(); setRooms(rooms.map((r) => (r.id === room.id ? { ...r, x: r2(Math.min(Math.max(0, r.x + dx * step), L - r.w)), y: r2(Math.min(Math.max(0, r.y + dy * step), W - r.d)) } : r))); };
+  const num = (d, fallback) => { const v = +(d.value ?? d.displayValue); return Number.isFinite(v) ? v : fallback; };
+  const save = () => {
+    onSave({ dims: { ...st.dims, length: L, width: W }, design: { rooms, wallH: H, openings, roof } }, `Floor plan saved: ${rooms.length} rooms, ${q.doors} doors, ${q.windows} windows, ${q.enclosed.toFixed(0)} m² enclosed`);
+    setDirty(false);
+  };
+  keys.current = (e) => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName) || e.target?.isContentEditable || view === '3d') return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = { v: 'select', d: 'door', w: 'window', m: 'measure', h: 'pan' }[k];
+    if (t) { setTool(t); if (t !== 'measure') setMeas(null); return; }
+    if (k === 'f') setVb(fitBox());
+    if ((k === 'delete' || k === 'backspace') && sel) { e.preventDefault(); remove(); }
+    const a = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+    if (a && room) { e.preventDefault(); nudge(...a); }
+  };
+  useEffect(() => { const h = (e) => keys.current?.(e); addEventListener('keydown', h); return () => removeEventListener('keydown', h); }, []);
 
+  // ----- drawing pieces -----
+  const px = (m) => m * K;
+  const xs = [...new Set([0, L, ...rooms.flatMap((r) => [r.x, r.x + r.w])].filter((v) => v >= 0 && v <= L).map(r2))].sort((a, b) => a - b);
+  const ys = [...new Set([0, W, ...rooms.flatMap((r) => [r.y, r.y + r.d])].filter((v) => v >= 0 && v <= W).map(r2))].sort((a, b) => a - b);
+  const tick = (x, y, key) => <line key={key} x1={x - 4} y1={y + 4} x2={x + 4} y2={y - 4} />;
+  const dimH = (a, b, y, key, strong) => (
+    <g key={key} stroke={DIM} strokeWidth="1" fill="none">
+      <line x1={px(a)} x2={px(b)} y1={px(y)} y2={px(y)} />{tick(px(a), px(y), 'a')}{tick(px(b), px(y), 'b')}
+      {(b - a >= 0.7 || strong) && <text x={px((a + b) / 2)} y={px(y) - 4} textAnchor="middle" fontSize={strong ? 12 : 10} fontWeight={strong ? 600 : 400} fill={DIM} stroke="none">{fmt(b - a)}</text>}
+    </g>
+  );
+  const dimV = (a, b, x, key, strong) => (
+    <g key={key} stroke={DIM} strokeWidth="1" fill="none">
+      <line y1={px(a)} y2={px(b)} x1={px(x)} x2={px(x)} />{tick(px(x), px(a), 'a')}{tick(px(x), px(b), 'b')}
+      {(b - a >= 0.7 || strong) && <text x={px(x) - 4} y={px((a + b) / 2)} textAnchor="middle" fontSize={strong ? 12 : 10} fontWeight={strong ? 600 : 400} fill={DIM} stroke="none" transform={`rotate(-90 ${px(x) - 4} ${px((a + b) / 2)})`}>{fmt(b - a)}</text>}
+    </g>
+  );
+  const drawOpening = (o) => {
+    const on = sel?.t === 'opening' && sel.id === o.id, h = o.axis === 'h', t = T * K + 2, c = px(o.c), a = px(o.a), b = px(o.b), w = b - a, col = on ? MANGO : INK;
+    const gap = h ? <rect x={a} y={c - t / 2} width={w} height={t} fill="#fbfcfa" /> : <rect x={c - t / 2} y={a} width={t} height={w} fill="#fbfcfa" />;
+    let mark2;
+    if (o.type === 'window') {
+      mark2 = h ? <><rect x={a} y={c - t / 2 + 1} width={w} height={t - 2} fill="#eaf3fb" stroke={col} strokeWidth="1" /><line x1={a} x2={b} y1={c} y2={c} stroke={col} strokeWidth="1" /></>
+        : <><rect x={c - t / 2 + 1} y={a} width={t - 2} height={w} fill="#eaf3fb" stroke={col} strokeWidth="1" /><line y1={a} y2={b} x1={c} x2={c} stroke={col} strokeWidth="1" /></>;
+    } else {
+      const hinge = o.flip ? b : a, end = o.flip ? a : b;
+      const [hx, hy] = h ? [hinge, c] : [c, hinge], [ex, ey] = h ? [end, c] : [c, end], lx = hx + o.inward[0] * w, ly = hy + o.inward[1] * w;
+      const sweep = (lx - hx) * (ey - hy) - (ly - hy) * (ex - hx) > 0 ? 1 : 0;
+      mark2 = <><line x1={hx} y1={hy} x2={lx} y2={ly} stroke={col} strokeWidth="2" /><path d={`M ${lx} ${ly} A ${w} ${w} 0 0 ${sweep} ${ex} ${ey}`} fill="none" stroke={col} strokeWidth="1" strokeDasharray="4 3" /></>;
+    }
+    return (
+      <g key={o.id} style={{ cursor: tool === 'select' ? (h ? 'ew-resize' : 'ns-resize') : undefined }} onPointerDown={(e) => grab(e, openings.find((x) => x.id === o.id), 'open')}>
+        {gap}{mark2}
+        <rect x={h ? a : c - 10} y={h ? c - 10 : a} width={h ? w : 20} height={h ? 20 : w} fill="transparent" />
+      </g>
+    );
+  };
+  const cur = { select: 'default', room: 'crosshair', door: 'copy', window: 'copy', measure: 'crosshair', pan: 'grab' }[tool];
+  const zoom = Math.round(((L + 3.4) * K / vb.w) * 100);
+  const mEnd = meas && (meas.b || (cursor && [sn(cursor[0]), sn(cursor[1])]));
+
+  const sheet = (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'auto minmax(0, 1fr) auto', minWidth: 0, minHeight: 0, overflow: 'hidden', background: tokens.colorNeutralBackground1 }}>
+      <div role="toolbar" aria-label="Drawing tools" style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '4px 8px', borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, flexWrap: 'wrap' }}>
+        {TOOLS.slice(0, 1).map(([k, l, key, I]) => <Tooltip key={k} content={`${l} (${key})`} relationship="label"><ToggleButton size="small" appearance="subtle" checked={tool === k} icon={<I />} onClick={() => setTool(k)} /></Tooltip>)}
+        <Menu>
+          <MenuTrigger disableButtonEnhancement><ToggleButton size="small" appearance="subtle" checked={tool === 'room'} icon={<SquareRegular />} title="Draw a room: pick a type, then drag on the sheet">Room</ToggleButton></MenuTrigger>
+          <MenuPopover><MenuList>{Object.keys(ROOMS).map((k) => <MenuItem key={k} onClick={() => { setDrawKind(k); setTool('room'); }}>{k}</MenuItem>)}</MenuList></MenuPopover>
+        </Menu>
+        {TOOLS.slice(1).map(([k, l, key, I]) => <Tooltip key={k} content={`${l} (${key})`} relationship="label"><ToggleButton size="small" appearance="subtle" checked={tool === k} icon={<I />} onClick={() => { setTool(k); if (k !== 'measure') setMeas(null); }}>{k === 'door' ? 'Door' : k === 'window' ? 'Window' : k === 'measure' ? 'Measure' : undefined}</ToggleButton></Tooltip>)}
+        <span style={{ width: 1, alignSelf: 'stretch', margin: '4px 6px', background: tokens.colorNeutralStroke2 }} />
+        <Tooltip content="Undo (Ctrl+Z)" relationship="label"><Button size="small" appearance="subtle" icon={<ArrowUndoRegular />} disabled={!hist.current.u.length} onClick={undo} /></Tooltip>
+        <Tooltip content="Redo (Ctrl+Shift+Z)" relationship="label"><Button size="small" appearance="subtle" icon={<ArrowRedoRegular />} disabled={!hist.current.r.length} onClick={redo} /></Tooltip>
+        <Tooltip content="Place doors and windows for every room automatically. Replaces the ones on the plan." relationship="description">
+          <Button size="small" appearance="subtle" icon={<WandRegular />} disabled={!rooms.length} onClick={() => { mark(); setOpenings(autoOpenings(rooms)); setSel(null); }}>Auto doors and windows</Button></Tooltip>
+        <span style={{ marginLeft: 'auto' }} />
+        <Switch checked={dims} onChange={(_, d) => setDims(d.checked)} label="Dimensions" style={{ fontSize: 12 }} />
+      </div>
+      <div style={{ position: 'relative', minHeight: embedded ? 300 : 380 }}>
+        <svg ref={svg} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: '#fbfcfa', touchAction: 'none', userSelect: 'none', cursor: cur }}
+          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => setCursor(null)} role="img" aria-label={`Floor plan of ${st.name}`}>
+          <defs>
+            <pattern id="fp-minor" width={K / 4} height={K / 4} patternUnits="userSpaceOnUse"><path d={`M ${K / 4} 0 L 0 0 0 ${K / 4}`} fill="none" stroke="#edf0ea" strokeWidth="0.6" /></pattern>
+            <pattern id="fp-major" width={K} height={K} patternUnits="userSpaceOnUse"><rect width={K} height={K} fill="url(#fp-minor)" /><path d={`M ${K} 0 L 0 0 0 ${K}`} fill="none" stroke="#d9dfd5" strokeWidth="1" /></pattern>
+          </defs>
+          <rect x={-60 * K} y={-60 * K} width={(L + 120) * K} height={(W + 120) * K} fill="url(#fp-major)" />
+          <rect x={0} y={0} width={px(L)} height={px(W)} fill="rgba(46,107,63,.04)" stroke="#7d8a82" strokeWidth="1" strokeDasharray="10 4 2 4" />
+          {rooms.map((r) => {
+            const on = sel?.t === 'room' && sel.id === r.id, out = outdoor(r);
+            return (
+              <g key={r.id}>
+                <rect x={px(r.x)} y={px(r.y)} width={px(r.w)} height={px(r.d)} fill={ROOMS[r.kind].color} fillOpacity=".75" stroke={bad.has(r.id) ? '#c2410c' : INK} strokeWidth={out ? 1.5 : T * K} strokeDasharray={out ? '6 4' : undefined}
+                  style={{ cursor: tool === 'select' ? 'move' : undefined }} onPointerDown={(e) => grab(e, r, 'move')} />
+                {on && <rect x={px(r.x) + 6} y={px(r.y) + 6} width={px(r.w) - 12} height={px(r.d) - 12} fill="none" stroke={MANGO} strokeWidth="2" pointerEvents="none" />}
+                <text x={px(r.x + r.w / 2)} y={px(r.y + r.d / 2) - 3} textAnchor="middle" fontSize={Math.max(8, Math.min(13, px(r.w) / 8))} fontWeight="600" fill={INK} pointerEvents="none">{r.name}</text>
+                <text x={px(r.x + r.w / 2)} y={px(r.y + r.d / 2) + 12} textAnchor="middle" fontSize={Math.max(7, Math.min(11, px(r.w) / 10))} fill="#5b665f" pointerEvents="none">{fmt(r.w)} × {fmt(r.d)} · {area(r).toFixed(1)} m²</text>
+                {on && tool === 'select' && <rect x={px(r.x + r.w) - 7} y={px(r.y + r.d) - 7} width="14" height="14" rx="2" fill={MANGO} stroke="#fff" strokeWidth="2" style={{ cursor: 'nwse-resize' }} onPointerDown={(e) => grab(e, r, 'size')} />}
+              </g>
+            );
+          })}
+          {abs.map(drawOpening)}
+          {box && <rect x={px(box.x)} y={px(box.y)} width={px(box.w)} height={px(box.d)} fill="rgba(232,163,23,.15)" stroke={MANGO} strokeWidth="2" strokeDasharray="6 4" pointerEvents="none" />}
+          {box && box.w > 0 && <text x={px(box.x + box.w / 2)} y={px(box.y) - 6} textAnchor="middle" fontSize="11" fill={INK}>{fmt(box.w)} × {fmt(box.d)} m</text>}
+          {dims && <g pointerEvents="none">
+            {xs.map((x) => <line key={'ex' + x} x1={px(x)} x2={px(x)} y1={-0.2 * K} y2={-1.25 * K} stroke={DIM} strokeWidth=".5" />)}
+            {ys.map((y) => <line key={'ey' + y} y1={px(y)} y2={px(y)} x1={-0.2 * K} x2={-1.25 * K} stroke={DIM} strokeWidth=".5" />)}
+            {xs.slice(1).map((x, i) => dimH(xs[i], x, -0.6, 'cx' + i))}
+            {ys.slice(1).map((y, i) => dimV(ys[i], y, -0.6, 'cy' + i))}
+            {dimH(0, L, -1.15, 'ox', true)}{dimV(0, W, -1.15, 'oy', true)}
+          </g>}
+          <g pointerEvents="none">
+            {[0, 1, 2, 3, 4].map((i) => <rect key={i} x={px(i)} y={px(W + 0.75)} width={K} height="5" fill={i % 2 ? '#fff' : INK} stroke={INK} strokeWidth=".75" />)}
+            {[0, 1, 5].map((i) => <text key={i} x={px(i)} y={px(W + 0.75) + 17} textAnchor="middle" fontSize="9" fill="#5b665f">{i}{i === 5 ? ' m' : ''}</text>)}
+            <text x={px(L / 2)} y={px(W) + 16} textAnchor="middle" fontSize="10" fill="#5b665f">Front</text>
+            <text x={px(L)} y={px(W + 0.75) + 6} textAnchor="end" fontSize="11" fontWeight="600" fill={INK}>{st.name || st.typeLabel}</text>
+            <text x={px(L)} y={px(W + 0.75) + 19} textAnchor="end" fontSize="9" fill="#5b665f">Floor plan · metres · {new Date().toISOString().slice(0, 10)}</text>
+          </g>
+          {meas && mEnd && <g pointerEvents="none" stroke={MANGO} strokeWidth="2">
+            <line x1={px(meas.a[0])} y1={px(meas.a[1])} x2={px(mEnd[0])} y2={px(mEnd[1])} />
+            <circle cx={px(meas.a[0])} cy={px(meas.a[1])} r="3" fill="#fff" /><circle cx={px(mEnd[0])} cy={px(mEnd[1])} r="3" fill="#fff" />
+            <text x={px((meas.a[0] + mEnd[0]) / 2)} y={px((meas.a[1] + mEnd[1]) / 2) - 8} textAnchor="middle" fontSize="12" fontWeight="700" fill={INK} stroke="#fff" strokeWidth="3" paintOrder="stroke">{fmt(Math.hypot(mEnd[0] - meas.a[0], mEnd[1] - meas.a[1]))} m</text>
+          </g>}
+        </svg>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '3px 10px', borderTop: `1px solid ${tokens.colorNeutralStroke2}`, fontSize: 12, color: tokens.colorNeutralForeground3, fontVariantNumeric: 'tabular-nums' }}>
+        <span style={{ minWidth: 150, whiteSpace: 'nowrap' }}>{cursor ? `X ${fmt(cursor[0])}   Y ${fmt(cursor[1])} m` : 'X —   Y —'}</span>
+        <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{{ select: 'Drag rooms, doors and windows. Arrow keys nudge. Delete removes.', room: `Drag on the sheet to draw a ${drawKind.toLowerCase()}.`, door: 'Click a wall to place a door.', window: 'Click a wall to place a window.', measure: 'Click two points to measure.', pan: 'Drag to move the sheet. Scroll to zoom.' }[tool]}</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>Snap
+          <select value={step} onChange={(e) => setStep(+e.target.value)} aria-label="Snap distance" style={{ font: 'inherit', color: 'inherit', background: 'transparent', border: `1px solid ${tokens.colorNeutralStroke1}`, borderRadius: 4 }}>
+            {SNAPS.map((s) => <option key={s} value={s}>{s * 100} cm</option>)}</select></span>
+        <span>{zoom}%</span>
+        <Tooltip content="Fit the drawing (F)" relationship="label"><Button size="small" appearance="subtle" icon={<ZoomFitRegular />} onClick={() => setVb(fitBox())} /></Tooltip>
+      </div>
+    </div>
+  );
+
+  const tabs = <TabList selectedValue={view} onTabSelect={(_, d) => setView(d.value)}><Tab value="plan">2D plan</Tab><Tab value="split">Split</Tab><Tab value="3d">3D model</Tab></TabList>;
   return (
-    <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
+    <div style={{ display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)', height: '100%', flex: 1, minHeight: 0 }}>
       {embedded ? <div style={{ display: 'flex', alignItems: 'center', padding: '0 16px', borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1 }}>
-        <TabList selectedValue={view} onTabSelect={(_, d) => setView(d.value)}><Tab value="plan">Floor plan</Tab><Tab value="3d">3D preview</Tab></TabList>
-        <Text size={200} style={{ marginLeft: 'auto', color: tokens.colorNeutralForeground3 }}>{q.enclosed.toFixed(0)} m² enclosed · {issues.length ? `${issues.length} check${issues.length > 1 ? 's' : ''} to fix` : 'meets the code minimums'}</Text>
+        {tabs}
+        <Text size={200} style={{ marginLeft: 'auto', color: tokens.colorNeutralForeground3 }}>{q.enclosed.toFixed(0)} m² enclosed · {issues.length ? `${issues.length} check${issues.length > 1 ? 's' : ''} to fix` : 'all checks pass'}</Text>
       </div> :
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 24px', borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 24px', borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1, flexWrap: 'wrap' }}>
         <Button appearance="subtle" icon={<ArrowLeftRegular />} onClick={onBack} aria-label="Back to structures" />
-        <div><Title2 as="h1" style={{ fontSize: 20 }}>{st.name}: floor plan</Title2><Text block size={200} style={{ color: tokens.colorNeutralForeground3 }}>{st.typeLabel} · {[st.mat.frame, st.mat.walls, st.mat.roof].filter((m) => m !== 'None').join(', ')}</Text></div>
-        <TabList selectedValue={view} onTabSelect={(_, d) => setView(d.value)} style={{ marginLeft: 24 }}><Tab value="plan">Plan</Tab><Tab value="3d">3D</Tab></TabList>
+        <div><Title2 as="h1" style={{ fontSize: 20 }}>{st.name}: design</Title2><Text block size={200} style={{ color: tokens.colorNeutralForeground3 }}>{st.typeLabel} · {[st.mat.frame, st.mat.walls, st.mat.roof].filter((m) => m !== 'None').join(', ')}</Text></div>
+        <div style={{ marginLeft: 24 }}>{tabs}</div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
           {dirty && <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>Unsaved changes</Text>}
-          <Button appearance="primary" icon={<SaveRegular />} disabled={!dirty} onClick={save}>Save floor plan</Button>
+          <Button appearance="primary" icon={<SaveRegular />} disabled={!dirty} onClick={save}>Save design</Button>
         </div>
       </div>}
-      <div style={{ display: 'grid', gridTemplateColumns: embedded ? '280px minmax(0, 1fr) 260px' : '300px minmax(0, 1fr) 300px', minHeight: 0 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: embedded ? '270px minmax(0, 1fr) 240px' : '290px minmax(0, 1fr) 280px', minHeight: 0 }}>
         <aside className="fp-side" style={{ borderRight: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1, padding: 16, overflowY: 'auto', display: 'grid', alignContent: 'start', gap: 12 }}>
           {extraLeft}
           <Text weight="semibold">Building</Text>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-            <Field label="Length"><SpinButton value={L} min={2} max={60} step={0.5} onChange={(_, d) => { setL(Math.max(2, +(d.value ?? d.displayValue) || L)); setDirty(true); }} /></Field>
-            <Field label="Width"><SpinButton value={W} min={2} max={40} step={0.5} onChange={(_, d) => { setW(Math.max(2, +(d.value ?? d.displayValue) || W)); setDirty(true); }} /></Field>
-            <Field label="Walls"><SpinButton value={H} min={2.1} max={5} step={0.1} onChange={(_, d) => { setH(Math.max(2.1, +(d.value ?? d.displayValue) || H)); setDirty(true); }} /></Field>
+            <Field label="Length"><SpinButton value={L} min={2} max={60} step={0.5} onChange={(_, d) => { mark(); setL(Math.max(2, num(d, L))); }} /></Field>
+            <Field label="Width"><SpinButton value={W} min={2} max={40} step={0.5} onChange={(_, d) => { mark(); setW(Math.max(2, num(d, W))); }} /></Field>
+            <Field label="Walls"><SpinButton value={H} min={2.1} max={5} step={0.1} onChange={(_, d) => { mark(); setH(Math.max(2.1, num(d, H))); }} /></Field>
           </div>
+          <Field label="Roof"><Dropdown value={roof === 'None' ? 'Not drawn' : roof} selectedOptions={[roof]} onOptionSelect={(_, d) => { mark(); setRoof(d.optionValue); }}>
+            <Option value="None">Not drawn</Option><Option value="Gable">Gable</Option><Option value="Shed">Shed</Option></Dropdown></Field>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
             <Text weight="semibold">Rooms</Text>
             <Menu><MenuTrigger disableButtonEnhancement><Button size="small" icon={<AddRegular />}>Add room</Button></MenuTrigger>
-              <MenuPopover><MenuList>{Object.keys(ROOMS).map((k) => <MenuItem key={k} onClick={() => add(k)}>{k}</MenuItem>)}</MenuList></MenuPopover></Menu>
+              <MenuPopover><MenuList>{Object.keys(ROOMS).map((k) => <MenuItem key={k} onClick={() => addRoom(k)}>{k}</MenuItem>)}</MenuList></MenuPopover></Menu>
           </div>
           <div role="listbox" aria-label="Rooms" style={{ display: 'grid', gap: 2 }}>
             {rooms.map((r) => (
-              <button key={r.id} role="option" aria-selected={r.id === sel} onClick={() => setSel(r.id)} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 8px', border: 0, borderRadius: 6, font: 'inherit', color: 'inherit', textAlign: 'start', cursor: 'pointer', background: r.id === sel ? tokens.colorNeutralBackground1Selected : 'transparent' }}>
+              <button key={r.id} role="option" aria-selected={room?.id === r.id} onClick={() => setSel({ t: 'room', id: r.id })} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 8px', border: 0, borderRadius: 6, font: 'inherit', color: 'inherit', textAlign: 'start', cursor: 'pointer', background: room?.id === r.id ? tokens.colorNeutralBackground1Selected : 'transparent' }}>
                 <span style={{ width: 12, height: 12, borderRadius: 3, background: ROOMS[r.kind].color, border: `1px solid ${tokens.colorNeutralStroke1}` }} />
                 <Text style={{ flex: 1 }}>{r.name}</Text>
                 {bad.has(r.id) && <WarningRegular style={{ color: tokens.colorPaletteDarkOrangeForeground1 }} />}
                 <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{area(r).toFixed(1)} m²</Text>
               </button>
             ))}
+            {!rooms.length && <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>No rooms yet. Use Add room, or the Room tool to draw one on the sheet.</Text>}
           </div>
           {room && <div style={{ display: 'grid', gap: 8, paddingTop: 12, borderTop: `1px solid ${tokens.colorNeutralStroke2}` }}>
-            <Field label="Name"><Input value={room.name} onChange={(_, v) => set('name', v.value)} /></Field>
-            <Field label="Room type"><Dropdown value={room.kind} selectedOptions={[room.kind]} onOptionSelect={(_, v) => set('kind', v.optionValue)}>{Object.keys(ROOMS).map((k) => <Option key={k}>{k}</Option>)}</Dropdown></Field>
+            <Field label="Name"><Input value={room.name} onChange={(_, v) => setR('name', v.value)} /></Field>
+            <Field label="Room type"><Dropdown value={room.kind} selectedOptions={[room.kind]} onOptionSelect={(_, v) => setR('kind', v.optionValue)}>{Object.keys(ROOMS).map((k) => <Option key={k}>{k}</Option>)}</Dropdown></Field>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <Field label="Width (m)"><SpinButton value={room.w} min={0.5} max={L} step={0.25} onChange={(_, d) => set('w', Math.max(0.5, +(d.value ?? d.displayValue) || room.w))} /></Field>
-              <Field label="Depth (m)"><SpinButton value={room.d} min={0.5} max={W} step={0.25} onChange={(_, d) => set('d', Math.max(0.5, +(d.value ?? d.displayValue) || room.d))} /></Field>
+              <Field label="X (m)"><SpinButton value={room.x} min={0} max={L} step={step} onChange={(_, d) => setR('x', Math.max(0, num(d, room.x)))} /></Field>
+              <Field label="Y (m)"><SpinButton value={room.y} min={0} max={W} step={step} onChange={(_, d) => setR('y', Math.max(0, num(d, room.y)))} /></Field>
+              <Field label="Width (m)"><SpinButton value={room.w} min={0.5} max={L} step={step} onChange={(_, d) => setR('w', Math.max(0.5, num(d, room.w)))} /></Field>
+              <Field label="Depth (m)"><SpinButton value={room.d} min={0.5} max={W} step={step} onChange={(_, d) => setR('d', Math.max(0.5, num(d, room.d)))} /></Field>
             </div>
-            <Button icon={<DeleteRegular />} onClick={() => { change((rs) => rs.filter((r) => r.id !== sel)); setSel(null); }}>Remove room</Button>
+            <Button icon={<DeleteRegular />} onClick={remove}>Remove room</Button>
+          </div>}
+          {opening && <div style={{ display: 'grid', gap: 8, paddingTop: 12, borderTop: `1px solid ${tokens.colorNeutralStroke2}` }}>
+            <Text weight="semibold">{opening.type === 'door' ? 'Door' : 'Window'} in {rooms.find((r) => r.id === opening.room)?.name}</Text>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <Field label="Width (m)"><SpinButton value={opening.width} min={0.4} max={Math.max(0.4, sideOf(opening) - 0.1)} step={0.1} onChange={(_, d) => setO('width', r2(Math.min(Math.max(0.4, num(d, opening.width)), Math.max(0.4, sideOf(opening) - 0.1))))} /></Field>
+              <Field label="From corner (m)"><SpinButton value={opening.pos} min={0.05} max={Math.max(0.05, sideOf(opening) - opening.width - 0.05)} step={step} onChange={(_, d) => setO('pos', r2(Math.min(Math.max(0.05, num(d, opening.pos)), Math.max(0.05, sideOf(opening) - opening.width - 0.05))))} /></Field>
+            </div>
+            <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{opening.type === 'door' ? `${DOOR_H} m high.` : `${WIN_H} m high, sill at ${SILL} m.`}</Text>
+            {opening.type === 'door' && <Button icon={<FlipHorizontalRegular />} onClick={() => setO('flip', !opening.flip)}>Flip swing</Button>}
+            <Button icon={<DeleteRegular />} onClick={remove}>Remove {opening.type}</Button>
           </div>}
         </aside>
 
-        <section style={{ minWidth: 0, minHeight: 0, background: tokens.colorNeutralBackground2, display: 'grid', placeItems: 'center', padding: 16, overflow: 'auto' }}>
-          {view === 'plan' ? <>
-            <svg ref={svg} viewBox={`0 0 ${PAD * 2 + L * K} ${PAD * 2 + W * K}`} style={{ width: '100%', maxWidth: PAD * 2 + L * K, height: 'auto', background: '#fff', borderRadius: 8, boxShadow: tokens.shadow4, touchAction: 'none', userSelect: 'none' }}
-              onPointerMove={move} onPointerUp={() => (drag.current = null)} onPointerLeave={() => (drag.current = null)} onPointerDown={() => setSel(null)} role="img" aria-label={`Floor plan of ${st.name}`}>
-              {Array.from({ length: Math.floor(L) + 1 }, (_, i) => <line key={'gx' + i} x1={px(i)} x2={px(i)} y1={px(0)} y2={px(W)} stroke="#eef0ec" />)}
-              {Array.from({ length: Math.floor(W) + 1 }, (_, i) => <line key={'gy' + i} y1={px(i)} y2={px(i)} x1={px(0)} x2={px(L)} stroke="#eef0ec" />)}
-              <rect x={px(0)} y={px(0)} width={L * K} height={W * K} fill="none" stroke="#1c2620" strokeWidth="4" />
-              <text x={px(L / 2)} y={PAD - 12} textAnchor="middle" fontSize="12" fill="#5b665f">{L} m</text>
-              <text x={PAD - 12} y={px(W / 2)} textAnchor="middle" fontSize="12" fill="#5b665f" transform={`rotate(-90 ${PAD - 12} ${px(W / 2)})`}>{W} m</text>
-              {rooms.map((r) => {
-                const on = r.id === sel, cx = px(r.x + r.w / 2), cy = px(r.y + r.d / 2), outdoor = ROOMS[r.kind]?.outdoor;
-                return (
-                  <g key={r.id}>
-                    <rect x={px(r.x)} y={px(r.y)} width={r.w * K} height={r.d * K} fill={ROOMS[r.kind].color} stroke={bad.has(r.id) ? '#c2410c' : '#1c2620'} strokeWidth={outdoor ? 1.5 : 2.5} strokeDasharray={outdoor ? '6 4' : undefined}
-                      style={{ cursor: 'move' }} onPointerDown={(e) => down(e, r, 'move')} />
-                    {on && <rect x={px(r.x) + 2} y={px(r.y) + 2} width={r.w * K - 4} height={r.d * K - 4} fill="none" stroke={MANGO} strokeWidth="3" pointerEvents="none" />}
-                    <text x={cx} y={cy - 4} textAnchor="middle" fontSize={Math.min(14, r.w * K / 8)} fontWeight="600" fill="#1c2620" pointerEvents="none">{r.name}</text>
-                    <text x={cx} y={cy + 13} textAnchor="middle" fontSize={Math.min(12, r.w * K / 9)} fill="#5b665f" pointerEvents="none">{r.w} × {r.d} m · {area(r).toFixed(1)} m²</text>
-                    {on && <rect x={px(r.x + r.w) - 7} y={px(r.y + r.d) - 7} width="14" height="14" rx="3" fill={MANGO} stroke="#fff" strokeWidth="2" style={{ cursor: 'nwse-resize' }} onPointerDown={(e) => down(e, r, 'size')} aria-label="Resize" />}
-                  </g>
-                );
-              })}
-              <text x={px(L / 2)} y={px(W) + 24} textAnchor="middle" fontSize="11" fill="#5b665f">Front</text>
-            </svg>
-            <Text size={200} style={{ color: tokens.colorNeutralForeground3, marginTop: 8 }}>Drag a room to move it; drag the mango corner to resize. Snaps to 25 cm.</Text>
-          </> : <Preview rooms={rooms} L={L} W={W} H={H} />}
+        <section style={{ minWidth: 0, minHeight: 0, display: 'grid', gridTemplateColumns: view === 'split' ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: view === 'split' ? 1 : 0, background: tokens.colorNeutralStroke2 }}>
+          {view !== '3d' && sheet}
+          {view !== 'plan' && <Preview rooms={rooms} abs={abs} L={L} W={W} H={H} roof={roof} />}
         </section>
 
         <aside style={{ borderLeft: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1, padding: 16, overflowY: 'auto' }}>
           <Text weight="semibold" block>Checks</Text>
           {issues.length ? issues.map((i, k) => (
-            <div key={k} style={{ display: 'flex', gap: 8, padding: '8px 0', borderBottom: `1px solid ${tokens.colorNeutralStroke3}` }}>
+            <div key={k} style={{ display: 'flex', gap: 8, padding: '8px 0', borderBottom: `1px solid ${tokens.colorNeutralStroke3}`, cursor: 'pointer' }} onClick={() => setSel({ t: 'room', id: i.room })}>
               <WarningRegular style={{ flex: 'none', marginTop: 2, color: tokens.colorPaletteDarkOrangeForeground1 }} /><Text size={300}>{i.text}</Text>
             </div>
-          )) : <Text block style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '8px 0', color: tokens.colorPaletteGreenForeground1 }}><CheckmarkCircleRegular /> Rooms fit and meet the code minimums</Text>}
+          )) : <Text block style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '8px 0', color: tokens.colorPaletteGreenForeground1 }}><CheckmarkCircleRegular /> Rooms fit, meet the code minimums and have doors and windows</Text>}
           <Text size={200} block style={{ color: tokens.colorNeutralForeground3, marginTop: 6 }}>Minimum room sizes follow the National Building Code (PD 1096, Section 806). Have an architect or engineer sign off the final plans for the building permit.</Text>
           <Text weight="semibold" block style={{ marginTop: 20 }}>Rough quantities</Text>
           <dl style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px 12px', margin: '8px 0 0' }}>
-            {[['Enclosed floor', `${q.enclosed.toFixed(1)} m²`], ['Porch', `${q.porch.toFixed(1)} m²`], ['Floor slab', `${q.slab.toFixed(1)} m²`], ['Wall length', `${q.wallLen.toFixed(1)} m`],
-              ['Wall area', `${q.wallArea.toFixed(0)} m²`], ['Hollow blocks (10 cm)', `about ${q.blocks.toLocaleString()}`]].map(([a, b]) => [<dt key={a} style={{ color: tokens.colorNeutralForeground3 }}>{a}</dt>, <dd key={a + 'v'} style={{ margin: 0, textAlign: 'right' }}>{b}</dd>])}
+            {[['Enclosed floor', `${q.enclosed.toFixed(1)} m²`], ['Porch', `${q.porch.toFixed(1)} m²`], ['Floor slab', `${q.slab.toFixed(1)} m²`], ['Wall length', `${q.wallLen.toFixed(1)} m`], ['Doors', q.doors], ['Windows', q.windows],
+              ['Wall area, net', `${q.wallArea.toFixed(0)} m²`], ['Hollow blocks (10 cm)', `about ${q.blocks.toLocaleString()}`]].map(([a, b]) => [<dt key={a} style={{ color: tokens.colorNeutralForeground3 }}>{a}</dt>, <dd key={a + 'v'} style={{ margin: 0, textAlign: 'right' }}>{b}</dd>])}
           </dl>
-          <Text size={200} block style={{ color: tokens.colorNeutralForeground3, marginTop: 8 }}>Blocks at 12.5 per m² of wall, before subtracting doors and windows.</Text>
+          <Text size={200} block style={{ color: tokens.colorNeutralForeground3, marginTop: 8 }}>Blocks at 12.5 per m² of wall, with door and window openings taken out.</Text>
           <div style={{ marginTop: 16 }}><Badge appearance="tint" color={q.enclosed + q.porch > L * W + 0.01 ? 'danger' : 'informative'}>{((q.enclosed + q.porch) / (L * W) * 100).toFixed(0)}% of the footprint used</Badge></div>
         </aside>
       </div>
@@ -177,30 +482,113 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
   );
 }
 
-// Doll's-house 3D preview: coloured floors and walls around each room, no roof.
-function Preview({ rooms, L, W, H }) {
-  const host = useRef(null);
+// 3D model: walls with door and window openings, optional roof, standard views, two projections and a section cut.
+function Preview({ rooms, abs, L, W, H, roof }) {
+  const host = useRef(null), three = useRef(null);
+  const [ortho, setOrtho] = useState(false);
+  const [cut, setCut] = useState(100);
+  const [active, setActive] = useState('iso');
+  const top = H + (roof === 'None' ? 0.2 : W * 0.35 + 0.6);
+
   useEffect(() => {
-    const el = host.current, w = el.clientWidth, h = el.clientHeight;
-    const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(Math.min(2, devicePixelRatio)); r.setSize(w, h); el.appendChild(r.domElement);
-    const scene = new THREE.Scene(); scene.background = new THREE.Color('#eceee8');
-    const cam = new THREE.PerspectiveCamera(40, w / h, 0.1, 500); cam.position.set(L * 1.1, Math.max(L, W) * 1.5, W * 2.1);
-    const ctl = new OrbitControls(cam, r.domElement); ctl.target.set(0, 0, 0); ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI / 2.1;
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f85, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(10, 20, 8); scene.add(sun);
-    const ox = -L / 2, oz = -W / 2, wall = new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.9 });
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(L + 0.3, 0.2, W + 0.3), new THREE.MeshStandardMaterial({ color: 0xbdbbb4 })); slab.position.y = -0.1; scene.add(slab);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0xa7b39a })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.2; scene.add(ground);
-    const T = 0.15;
-    rooms.forEach((rm) => {
-      const f = new THREE.Mesh(new THREE.BoxGeometry(rm.w - 0.02, 0.02, rm.d - 0.02), new THREE.MeshStandardMaterial({ color: ROOMS[rm.kind].color }));
-      f.position.set(ox + rm.x + rm.w / 2, 0.01, oz + rm.y + rm.d / 2); scene.add(f);
-      if (ROOMS[rm.kind]?.outdoor) return;
-      [[rm.x + rm.w / 2, rm.y, rm.w, T], [rm.x + rm.w / 2, rm.y + rm.d, rm.w, T], [rm.x, rm.y + rm.d / 2, T, rm.d], [rm.x + rm.w, rm.y + rm.d / 2, T, rm.d]].forEach(([x, z, a, b]) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(a, H, b), wall); m.position.set(ox + x, H / 2, oz + z); scene.add(m);
+    const el = host.current;
+    const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.localClippingEnabled = true;
+    renderer.domElement.style.display = 'block'; el.appendChild(renderer.domElement);
+    const scene = new THREE.Scene(); scene.background = new THREE.Color('#eef0ec');
+    const persp = new THREE.PerspectiveCamera(40, 1, 0.1, 800), orth = new THREE.OrthographicCamera(-10, 10, 10, -10, -400, 800);
+    const controls = new OrbitControls(persp, renderer.domElement); controls.enableDamping = true;
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f85, 1.7)); const sun = new THREE.DirectionalLight(0xffffff, 1.3); sun.position.set(12, 22, 9); scene.add(sun);
+    const grid = new THREE.GridHelper(80, 80, 0x9aa59c, 0xd3d9d0); grid.position.y = -0.21; scene.add(grid);
+    const group = new THREE.Group(); scene.add(group);
+    const t = { renderer, scene, persp, orth, controls, group, plane: new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000), cam: persp, span: 8 };
+    t.size = () => {
+      const w = el.clientWidth || 1, h = el.clientHeight || 1; renderer.setSize(w, h); persp.aspect = w / h; persp.updateProjectionMatrix();
+      orth.left = (-t.span * w) / h; orth.right = (t.span * w) / h; orth.top = t.span; orth.bottom = -t.span; orth.updateProjectionMatrix();
+    };
+    three.current = t;
+    const ro = new ResizeObserver(t.size); ro.observe(el); t.size();
+    let raf; const loop = () => { controls.update(); renderer.render(scene, t.cam); raf = requestAnimationFrame(loop); }; loop();
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); renderer.dispose(); el.removeChild(renderer.domElement); three.current = null; };
+  }, []);
+
+  const look = (name) => {
+    const t = three.current; if (!t) return; setActive(name);
+    const m = Math.max(L, W), d = m * 1.9;
+    const p = { iso: [m * 1.25, m * 1.45, m * 2.0], top: [0, d * 1.25, 0.01], front: [0, H * 0.5, d * 1.3], right: [d * 1.3, H * 0.5, 0] }[name];
+    t.controls.target.set(0, name === 'top' ? 0 : H * 0.4, 0);
+    t.persp.position.set(...p); t.orth.position.set(...p); t.orth.zoom = 1; t.span = m * 0.85; t.size(); t.controls.update();
+  };
+  useEffect(() => {
+    const t = three.current; if (!t) return; const from = t.cam;
+    t.cam = ortho ? t.orth : t.persp;
+    if (from !== t.cam) { t.cam.position.copy(from.position); t.span = Math.max(2, from.position.distanceTo(t.controls.target) * 0.36); t.orth.zoom = 1; t.size(); }
+    t.controls.object = t.cam; t.controls.update();
+  }, [ortho]);
+  useEffect(() => { const t = three.current; if (t) t.plane.constant = cut >= 100 ? 1000 : 0.25 + ((top - 0.25) * cut) / 100; }, [cut, top]);
+
+  useEffect(() => {
+    const t = three.current; if (!t) return; const g = t.group;
+    g.traverse((o) => { o.geometry?.dispose?.(); }); g.clear();
+    const clip = [t.plane];
+    const M = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, clippingPlanes: clip, ...extra });
+    const wallM = M(0xf4f2ec), lineM = new THREE.LineBasicMaterial({ color: 0x2b3a33, clippingPlanes: clip }), glassM = M(0x9cc7e6, { transparent: true, opacity: 0.45 });
+    const box = (w, h, d, x, y, z, mat, edges = true) => {
+      const geo = new THREE.BoxGeometry(w, h, d), m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m);
+      if (edges) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineM); e.position.copy(m.position); g.add(e); }
+    };
+    const ox = -L / 2, oz = -W / 2;
+    box(L + 0.3, 0.2, W + 0.3, 0, -0.1, 0, M(0xbdbbb4));
+    rooms.forEach((r) => {
+      box(r.w - 0.04, 0.02, r.d - 0.04, ox + r.x + r.w / 2, 0.011, oz + r.y + r.d / 2, M(ROOMS[r.kind].color), false);
+      if (outdoor(r)) {
+        [[r.x + 0.1, r.y + 0.1], [r.x + r.w - 0.1, r.y + 0.1], [r.x + 0.1, r.y + r.d - 0.1], [r.x + r.w - 0.1, r.y + r.d - 0.1]].forEach(([x, z]) => box(0.12, H, 0.12, ox + x, H / 2, oz + z, wallM));
+        return;
+      }
+      roomSides(r).forEach((s) => {
+        const holes = abs.filter((o) => onSide(s, o)).map((o) => ({ a: Math.max(o.a, s.a), b: Math.min(o.b, s.b), type: o.type })).sort((p, q2) => p.a - q2.a);
+        const piece = (a, b, y0, y1, ea, eb, mat = wallM, thick = T) => {
+          if (b - a < 0.01 || y1 - y0 < 0.01) return;
+          const a2 = a - (ea ? T / 2 : 0), b2 = b + (eb ? T / 2 : 0), len = b2 - a2, mid = (a2 + b2) / 2, y = (y0 + y1) / 2;
+          if (s.axis === 'h') box(len, y1 - y0, thick, ox + mid, y, oz + s.c, mat); else box(thick, y1 - y0, len, ox + s.c, y, oz + mid, mat);
+        };
+        let at = s.a;
+        holes.forEach((h) => {
+          piece(at, h.a, 0, H, at === s.a, false);
+          if (h.type === 'door') piece(h.a, h.b, DOOR_H, H);
+          else { piece(h.a, h.b, 0, SILL); piece(h.a, h.b, SILL + WIN_H, H); piece(h.a, h.b, SILL, SILL + WIN_H, false, false, glassM, 0.03); }
+          at = Math.max(at, h.b);
+        });
+        piece(at, s.b, 0, H, at === s.a, true);
       });
     });
-    let raf; const loop = () => { ctl.update(); r.render(scene, cam); raf = requestAnimationFrame(loop); }; loop();
-    return () => { cancelAnimationFrame(raf); ctl.dispose(); r.dispose(); el.removeChild(r.domElement); };
-  }, [rooms, L, W, H]);
-  return <div ref={host} style={{ width: '100%', height: '100%', minHeight: 420, borderRadius: 8, overflow: 'hidden' }} aria-label="3D preview of the floor plan" />;
+    if (roof !== 'None') {
+      const o = 0.6, sh = new THREE.Shape();
+      if (roof === 'Gable') { sh.moveTo(-W / 2 - o, H); sh.lineTo(W / 2 + o, H); sh.lineTo(0, H + (W / 2 + o) * 0.4); }
+      else { sh.moveTo(-W / 2 - o, H); sh.lineTo(W / 2 + o, H); sh.lineTo(W / 2 + o, H + 0.12); sh.lineTo(-W / 2 - o, H + 0.12 + (W + 2 * o) * 0.18); }
+      sh.closePath();
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: L + 2 * o, bevelEnabled: false }); geo.rotateY(Math.PI / 2); geo.translate(-(L / 2 + o), 0, 0);
+      g.add(new THREE.Mesh(geo, M(0x9a4a35, { side: THREE.DoubleSide })));
+      g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineM));
+    }
+    if (!t.viewed) { t.viewed = true; look('iso'); }
+  }, [rooms, abs, L, W, H, roof]);
+
+  const chip = { background: tokens.colorNeutralBackground1, borderRadius: 8, boxShadow: tokens.shadow4, padding: 4, display: 'flex', alignItems: 'center', gap: 2 };
+  return (
+    <div style={{ position: 'relative', minWidth: 0, minHeight: 380, background: '#eef0ec' }}>
+      <div ref={host} style={{ position: 'absolute', inset: 0 }} aria-label="3D model of the floor plan" />
+      <div style={{ position: 'absolute', left: 10, top: 10, right: 10, display: 'flex', gap: 8, flexWrap: 'wrap', pointerEvents: 'none' }}>
+        <div style={{ ...chip, pointerEvents: 'auto' }} role="toolbar" aria-label="Views">
+          {[['iso', '3D'], ['top', 'Top'], ['front', 'Front'], ['right', 'Side']].map(([k, l]) => <ToggleButton key={k} size="small" appearance="subtle" checked={active === k} onClick={() => look(k)}>{l}</ToggleButton>)}
+        </div>
+        <div style={{ ...chip, pointerEvents: 'auto', padding: '0 10px' }}><Switch checked={ortho} onChange={(_, d) => setOrtho(d.checked)} label="Orthographic" /></div>
+        <div style={{ ...chip, pointerEvents: 'auto', padding: '0 10px', gap: 8 }}>
+          <Text size={200}>Section cut</Text>
+          <Slider size="small" min={5} max={100} value={cut} onChange={(_, d) => setCut(d.value)} aria-label="Section cut height" style={{ width: 120 }} />
+          <Text size={200} style={{ width: 44, fontVariantNumeric: 'tabular-nums' }}>{cut >= 100 ? 'off' : `${(0.25 + ((top - 0.25) * cut) / 100).toFixed(1)} m`}</Text>
+        </div>
+      </div>
+      <Text size={200} style={{ position: 'absolute', left: 12, bottom: 8, color: '#5b665f', pointerEvents: 'none' }}>Drag to orbit · right-drag to pan · scroll to zoom · grid 1 m</Text>
+    </div>
+  );
 }

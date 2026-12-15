@@ -21,7 +21,7 @@ export function BuildSheet({ st, edit, fx, setFx }) {
   const labor = crew.reduce((t, c) => t + n(c.rate) * n(c.days), 0);
   const material = mats.reduce((t, m) => t + n(m.qty) * n(m.cost), 0);
   const total = labor + material;
-  const q = useMemo(() => (st.design?.rooms?.length ? quantities(st.design.rooms, st.dims.length, st.dims.width, st.design.wallH || 2.7) : null), [st]);
+  const q = useMemo(() => (st.design?.rooms?.length ? quantities(st.design.rooms, st.dims.length, st.dims.width, st.design.wallH || 2.7, st.design.openings || []) : null), [st]);
   const chg = (set, list, i, k, v) => { set(list.map((r, j) => (j === i ? { ...r, [k]: v } : r))); setDirty(true); };
   const addMat = (item, unit) => {
     // Hollow blocks: start from the floor plan's estimate when there is one.
