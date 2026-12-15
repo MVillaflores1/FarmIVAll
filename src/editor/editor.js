@@ -7,8 +7,8 @@ import { writeDraft, save as saveLayout, getDownloads } from './storage.js';
 
 const SNAP = 0.5;
 const ROT = 15;
-const WALLS = ['#e9e4d8', '#b8b4aa', '#f3efe6', '#c96f4a', '#8a9a7b', '#6b7b8c'];
-const ROOFS = ['#a7adb3', '#b5643c', '#2f6f4e', '#2b4c7e', '#8b2e2e', '#f1f1ee'];
+export const WALLS = ['#e9e4d8', '#b8b4aa', '#f3efe6', '#c96f4a', '#8a9a7b', '#6b7b8c'];
+export const ROOFS = ['#a7adb3', '#b5643c', '#2f6f4e', '#2b4c7e', '#8b2e2e', '#f1f1ee'];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function inside([x, z], ring) {
@@ -600,6 +600,23 @@ export function createEditor({ scene, camera, controls, dom, stage, world, ring,
     setSaved({ isDirty, at, where }) { dirty = isDirty; savedAt = at || 0; savedWhere = where || ''; status(); },
     refresh,
     deselectHidden() { setSel(sel.filter((i) => i.group?.visible !== false)); },
+    // For a host page that draws its own controls (the project workspace).
+    rotate, remove, duplicate, selectAll,
+    undo: () => ui.undo.click(), redo: () => ui.redo.click(),
+    get canUndo() { return !ui.undo.disabled; }, get canRedo() { return !ui.redo.disabled; },
+    set(key, value) { setField(sel, key, value); },
+    toggleLock() { ui.lock.click(); },
+    setDim(key, value) {
+      const s = one(); if (!s || !Number.isFinite(value)) return;
+      checkpoint(); s.dims = { ...s.dims, [key]: value }; world.rebuild(s); changed(); panel();
+    },
+    place(E, N, R) {
+      const s = one(); if (!s || s.locked) return;
+      checkpoint(); if (Number.isFinite(E)) s.x = E; if (Number.isFinite(N)) s.z = -N;
+      if (Number.isFinite(R) && !TYPES[s.type].pooled) s.ry = ((R % 360) + 360) % 360;
+      world.move(s); changed(); panel();
+    },
+    paint(key, color) { const s = one(); if (!s) return; checkpoint(); if (color) s[key] = color; else delete s[key]; world.rebuild(s); changed(); panel(); },
   };
   syncUndo();
   status();

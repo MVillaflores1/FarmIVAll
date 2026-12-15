@@ -26,6 +26,8 @@ import { checkRules, TARGETS } from './plan/rules.js';
 import { renderSitePlan, buildingDrawing, svgToPng } from './plan/exporter.js';
 import { production } from './plan/production.js';
 import { farmRecord, starterItems, EMBED, FARM_ID } from './prototype/farmContext.js';
+import { startBridge } from './prototype/bridge.js';
+let bridgeSend = null;
 import { getDownloads, listScenarios, saveScenario, loadScenario, deleteScenario } from './editor/storage.js';
 import { createTerrain } from './site/terrain.js';
 import { sunPosition, sunVector, createWind } from './site/climate.js';
@@ -473,6 +475,7 @@ const editor = createEditor({
     lock: $('edLock'), lockLabel: $('edLockLabel'), group: $('edGroup'), groupLabel: $('edGroupLabel'), locked: $('edLocked'), dragInfo: $('dragInfo'),
   },
   onChange() {
+    bridgeSend?.();
     syncHouses();
     facts();
     applyPlan();
@@ -492,6 +495,7 @@ const editor = createEditor({
     if (item) { showInfo(item); if (!editor?.on) showTab('details'); }
   },
   onSelection(n, changed) {
+    bridgeSend?.();
     $('selCount').textContent = n === 1 ? '1 selected' : `${n} selected`;
     if (n && changed) showTab('details');
   },
@@ -531,6 +535,17 @@ function placeQueued() {
 }
 addEventListener('message', (e) => { if (e.origin === location.origin && e.data?.type === 'farmivall:place-queued') placeQueued(); });
 setTimeout(placeQueued, 800);
+// PROTOTYPE: inside the workspace, the planner is only the map; the workspace draws all controls through the bridge.
+if (EMBED) setTimeout(() => {   // after the whole module has run
+  setMode(true);
+  const pressed = (id) => document.getElementById(id)?.getAttribute('aria-pressed') === 'true';
+  bridgeSend = startBridge({
+    editor, world, view, focusItem, clickEl: (id) => document.getElementById(id)?.click(),
+    layers: () => ({ tSat: pressed('tSat'), tZones: pressed('tZones'), tTags: pressed('tTags'), tTerrain: pressed('tTerrain'), tContours: pressed('tContours') }),
+    measureOn: () => pressed('tMeasure'),
+  });
+  setTimeout(bridgeSend, 600);
+}, 0);
 addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() !== 'a' || e.ctrlKey || e.metaKey || e.altKey) return;
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;

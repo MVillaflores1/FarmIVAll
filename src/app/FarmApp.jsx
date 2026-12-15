@@ -12,6 +12,7 @@ import {
 import { Silhouette } from './Silhouette.jsx';
 import { StructureWizard } from './StructureWizard.jsx';
 import { FloorPlan } from './FloorPlan.jsx';
+import { SitePlan } from './SitePlan.jsx';
 import { ringArea, fmtArea } from './data.js';
 import { PHASES, STATUSES, STATUS_COLOR, TASK_COLS, MATERIALS, library, loadProject, saveProject, queueForPlanner, money, size } from './project.js';
 import { MANGO } from './theme.js';
@@ -121,9 +122,8 @@ export function FarmApp({ farm }) {
         {page === 'budget' && <Budget {...props} />}
         {page === 'apps' && <Apps {...props} />}
         {page === 'data' && <Data {...props} />}
-        {/* The 3D site plan stays loaded so switching pages doesn't reload it. */}
-        <iframe ref={frame} title="3D site plan" src={`./planner.html?farm=${encodeURIComponent(farm.id)}&embed=1`}
-          style={{ display: page === 'site' ? 'block' : 'none', border: 0, width: '100%', height: '100%' }} />
+        {/* The site plan stays mounted so switching pages doesn't reload the 3D map. */}
+        <SitePlan visible={page === 'site'} frame={frame} proj={proj} openStructure={(id) => setOpenId(id)} addStructure={() => setWizard(true)} />
         </div>
       </main>
       <CommandMenu open={cmd} close={() => setCmd(false)} go={setPage} structures={proj.structures} openSt={setOpenId}

@@ -368,3 +368,9 @@ body.embedded #views [data-v=house], body.embedded #views [data-v=aisle], body.e
 body.embedded #sets { display: none !important; }
 body.embedded .tabs { grid-template-columns: repeat(3, 1fr); }
 body.embedded .topbar .brand { visibility: hidden; }
+
+/* PROTOTYPE embed v2: the workspace draws every control; the planner shows only the map. */
+body.embedded .topbar, body.embedded .palette, body.embedded .inspector, body.embedded #views, body.embedded .actions,
+body.embedded .hintbar, body.embedded #tags, body.embedded #legend, body.embedded #zoneChip, body.embedded #measureChip ~ .tools { display: none !important; }
+body.embedded .workspace, body.embedded.editing .workspace { grid-template-columns: minmax(0, 1fr) !important; height: 100% !important; }
+body.embedded .workspace { grid-template-rows: minmax(0, 1fr) !important; } body.embedded .stage { grid-row: 1 / -1; height: 100%; }
