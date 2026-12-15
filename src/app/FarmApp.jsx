@@ -260,6 +260,11 @@ function StructureDrawer({ st, onClose, edit, tasks, showOnPlan, design, fx, set
           <Text style={{ color: tokens.colorNeutralForeground3 }}>{st.typeLabel}{st.capacity ? ` · ${st.capacity}` : ''}</Text>
           <Badge appearance="tint" color={STATUS_COLOR[st.status]}>{st.status}</Badge>
           <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{st.phase} · starts {dfmt(st.start)} · {money(st.cost)}</Text>
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          {!['roadPath', 'fencePath', 'solarRow', 'lagoon', 'waterTank'].includes(library().find((t) => t.key === st.type)?.planner) &&
+            <Button appearance="primary" icon={<EditRegular />} onClick={() => design(st.id)}>Open design: 2D and 3D</Button>}
+          <Button icon={<MapRegular />} onClick={showOnPlan}>Show on site plan</Button>
         </div></DrawerHeader>
       <DrawerBody>
         <Accordion multiple collapsible defaultOpenItems={['build']}>
@@ -276,11 +281,6 @@ function StructureDrawer({ st, onClose, edit, tasks, showOnPlan, design, fx, set
               <Text block style={{ marginTop: 12 }}>{size(st.dims)}{st.dims.length && st.dims.width ? ` · ${(st.dims.length * st.dims.width).toLocaleString()} m² footprint` : ''}</Text>
               <Text block style={{ marginTop: 4 }}>Starts {dfmt(st.start)}, about {st.days} days to build</Text>
               {st.design?.rooms?.length > 0 && <Text block style={{ marginTop: 4 }}>Floor plan: {st.design.rooms.length} rooms ({st.design.rooms.map((r) => r.name).join(', ')})</Text>}
-              <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-                {!['roadPath', 'fencePath', 'solarRow', 'lagoon', 'waterTank'].includes(library().find((t) => t.key === st.type)?.planner) &&
-                  <Button icon={<EditRegular />} onClick={() => design(st.id)}>{st.design?.rooms?.length ? 'Open floor plan' : 'Design floor plan'}</Button>}
-                <Button icon={<MapRegular />} onClick={showOnPlan}>Show on site plan</Button>
-              </div>
               {linked.length > 0 && <><Text weight="semibold" block style={{ margin: '16px 0 6px' }}>Tasks</Text>
                 {linked.map((t) => <Text key={t.id} block size={300}>{t.col === 'Done' ? '✓ ' : '• '}{t.title} · {t.col}</Text>)}</>}
             </AccordionPanel></AccordionItem>
