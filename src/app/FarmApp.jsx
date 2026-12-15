@@ -1,7 +1,7 @@
 // The farm's workspace: one farm, every project, app and dataset for it in one place.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Avatar, Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Divider, Drawer, DrawerBody, DrawerHeader,
+  Accordion, AccordionHeader, AccordionItem, AccordionPanel, Avatar, Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Divider, Drawer, DrawerBody, DrawerHeader,
   DrawerHeaderTitle, Dropdown, Field, Input, Option, ProgressBar, SpinButton, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow,
   Text, Textarea, Title2, Title3, Tooltip, makeStyles, tokens,
 } from '@fluentui/react-components';
@@ -13,6 +13,7 @@ import { Silhouette } from './Silhouette.jsx';
 import { StructureWizard } from './StructureWizard.jsx';
 import { FloorPlan } from './FloorPlan.jsx';
 import { SitePlan } from './SitePlan.jsx';
+import { BuildSheet } from './BuildSheet.jsx';
 import { ringArea, fmtArea } from './data.js';
 import { PHASES, STATUSES, STATUS_COLOR, TASK_COLS, MATERIALS, library, loadProject, saveProject, queueForPlanner, money, size } from './project.js';
 import { MANGO } from './theme.js';
@@ -129,7 +130,7 @@ export function FarmApp({ farm }) {
       <CommandMenu open={cmd} close={() => setCmd(false)} go={setPage} structures={proj.structures} openSt={setOpenId}
         actions={[['Add structure', () => setWizard(true), 'C'], ['Add task', () => setTaskDlg({}), 'T'], ['Add daily log entry', () => { setPage('log'); setLogDlg(true); }, 'L']]} />
       <StructureWizard open={wizard} onClose={() => setWizard(false)} onCreate={addStructure} structures={proj.structures} onOpenExisting={(id) => { setOpenId(id); }} />
-      <StructureDrawer st={proj.structures.find((x) => x.id === openId)} onClose={() => setOpenId(null)} edit={editStructure} tasks={proj.tasks} showOnPlan={() => { setOpenId(null); setPage('site'); }} design={(id) => { setOpenId(null); setDesignId(id); setPage('design'); }} />
+      <StructureDrawer st={proj.structures.find((x) => x.id === openId)} onClose={() => setOpenId(null)} edit={editStructure} fx={proj.fx || { rate: 61.83, asOf: '2026-07-24', source: 'reference' }} setFx={(fx) => update((p) => { p.fx = fx; return p; })} tasks={proj.tasks} showOnPlan={() => { setOpenId(null); setPage('site'); }} design={(id) => { setOpenId(null); setDesignId(id); setPage('design'); }} />
       <TaskDialog dlg={taskDlg} close={() => setTaskDlg(null)} structures={proj.structures} save={(t) => update((p) => {
         const i = p.tasks.findIndex((x) => x.id === t.id); if (i >= 0) p.tasks[i] = t; else p.tasks.push(t); return p;
       })} />
@@ -243,7 +244,7 @@ function Structures({ s, proj, open, add }) {
   );
 }
 
-function StructureDrawer({ st, onClose, edit, tasks, showOnPlan, design }) {
+function StructureDrawer({ st, onClose, edit, tasks, showOnPlan, design, fx, setFx }) {
   const [cost, setCost] = useState('');
   const [note, setNote] = useState('');
   useEffect(() => { setCost(st?.cost ?? ''); setNote(''); }, [st?.id]);
@@ -253,46 +254,60 @@ function StructureDrawer({ st, onClose, edit, tasks, showOnPlan, design }) {
   );
   const linked = tasks.filter((t) => t.structure === st.id);
   return (
-    <Drawer type="overlay" position="end" size="medium" open onOpenChange={(_, v) => !v.open && onClose()}>
+    <Drawer type="overlay" position="end" size="large" open onOpenChange={(_, v) => !v.open && onClose()} style={{ maxWidth: '100vw' }}>
       <DrawerHeader><DrawerHeaderTitle action={<Button appearance="subtle" aria-label="Close" icon={<DismissRegular />} onClick={onClose} />}>{st.name}</DrawerHeaderTitle>
-        <Text style={{ color: tokens.colorNeutralForeground3 }}>{st.typeLabel}{st.capacity ? ` · ${st.capacity}` : ''}</Text></DrawerHeader>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Text style={{ color: tokens.colorNeutralForeground3 }}>{st.typeLabel}{st.capacity ? ` · ${st.capacity}` : ''}</Text>
+          <Badge appearance="tint" color={STATUS_COLOR[st.status]}>{st.status}</Badge>
+          <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{st.phase} · starts {dfmt(st.start)} · {money(st.cost)}</Text>
+        </div></DrawerHeader>
       <DrawerBody>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          {sel('Status', 'status', STATUSES, st.status, (v) => edit(st.id, { status: v }, `Status: ${st.status} → ${v}`))}
-          {sel('Phase', 'phase', PHASES, st.phase, (v) => edit(st.id, { phase: v }, `Phase: ${st.phase} → ${v}`))}
-          <Field label="Cost (₱)" style={{ gridColumn: '1 / -1' }}>
-            <Input type="number" min="0" value={cost} onChange={(_, v) => setCost(v.value)}
-              onBlur={() => { const n = cost === '' ? null : +cost; if (n !== st.cost) edit(st.id, { cost: n }, n == null ? 'Cost cleared' : `Cost set to ${money(n)}`); }} />
-          </Field>
-        </div>
-        <Text weight="semibold" block style={{ margin: '20px 0 8px' }}>Made of</Text>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          {Object.keys(MATERIALS).map((k) => sel(k[0].toUpperCase() + k.slice(1), k, MATERIALS[k], st.mat[k], (v) => edit(st.id, { mat: { ...st.mat, [k]: v } }, `${k[0].toUpperCase() + k.slice(1)}: ${st.mat[k]} → ${v}`)))}
-        </div>
-        <Text weight="semibold" block style={{ margin: '20px 0 4px' }}>Size</Text>
-        <Text block>{size(st.dims)}{st.dims.length && st.dims.width ? ` · ${(st.dims.length * st.dims.width).toLocaleString()} m² footprint` : ''}</Text>
-        <Text block style={{ marginTop: 4 }}>Starts {dfmt(st.start)}, about {st.days} days to build</Text>
-        {st.design?.rooms?.length > 0 && <Text block style={{ marginTop: 4 }}>Floor plan: {st.design.rooms.length} rooms ({st.design.rooms.map((r) => r.name).join(', ')})</Text>}
-        <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-          {!['roadPath', 'fencePath', 'solarRow', 'lagoon', 'waterTank'].includes(library().find((t) => t.key === st.type)?.planner) &&
-            <Button appearance="primary" icon={<EditRegular />} onClick={() => design(st.id)}>{st.design?.rooms?.length ? 'Open floor plan' : 'Design floor plan'}</Button>}
-          <Button icon={<MapRegular />} onClick={showOnPlan}>Show on site plan</Button>
-        </div>
-        {linked.length > 0 && <><Text weight="semibold" block style={{ margin: '20px 0 6px' }}>Tasks</Text>
-          {linked.map((t) => <Text key={t.id} block size={300}>{t.col === 'Done' ? '✓ ' : '• '}{t.title} · {t.col}</Text>)}</>}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '24px 0 8px' }}><HistoryRegular /><Text weight="semibold">History</Text></div>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-          <Textarea value={note} onChange={(_, v) => setNote(v.value)} placeholder="Add a note, e.g. delivery received" style={{ flex: 1 }} resize="vertical" />
-          <Button disabled={!note.trim()} onClick={() => { edit(st.id, {}, `Note: ${note.trim()}`); setNote(''); }}>Add</Button>
-        </div>
-        <ol style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-          {[...st.history].reverse().map((h, i) => (
-            <li key={i} style={{ display: 'grid', gridTemplateColumns: '12px 1fr', gap: 10, padding: '7px 0', borderLeft: 0 }}>
-              <span style={{ width: 8, height: 8, borderRadius: 8, marginTop: 6, background: i ? tokens.colorNeutralStroke1 : MANGO }} />
-              <span><Text block size={300}>{h.text}</Text><Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</Text></span>
-            </li>
-          ))}
-        </ol>
+        <Accordion multiple collapsible defaultOpenItems={['build']}>
+          <AccordionItem value="overview"><AccordionHeader expandIconPosition="end">Overview</AccordionHeader>
+            <AccordionPanel style={{ paddingBottom: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                {sel('Status', 'status', STATUSES, st.status, (v) => edit(st.id, { status: v }, `Status: ${st.status} → ${v}`))}
+                {sel('Phase', 'phase', PHASES, st.phase, (v) => edit(st.id, { phase: v }, `Phase: ${st.phase} → ${v}`))}
+                <Field label="Cost (₱)" style={{ gridColumn: '1 / -1' }}>
+                  <Input type="number" min="0" value={cost} onChange={(_, v) => setCost(v.value)}
+                    onBlur={() => { const n = cost === '' ? null : +cost; if (n !== st.cost) edit(st.id, { cost: n }, n == null ? 'Cost cleared' : `Cost set to ${money(n)}`); }} />
+                </Field>
+              </div>
+              <Text block style={{ marginTop: 12 }}>{size(st.dims)}{st.dims.length && st.dims.width ? ` · ${(st.dims.length * st.dims.width).toLocaleString()} m² footprint` : ''}</Text>
+              <Text block style={{ marginTop: 4 }}>Starts {dfmt(st.start)}, about {st.days} days to build</Text>
+              {st.design?.rooms?.length > 0 && <Text block style={{ marginTop: 4 }}>Floor plan: {st.design.rooms.length} rooms ({st.design.rooms.map((r) => r.name).join(', ')})</Text>}
+              <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+                {!['roadPath', 'fencePath', 'solarRow', 'lagoon', 'waterTank'].includes(library().find((t) => t.key === st.type)?.planner) &&
+                  <Button icon={<EditRegular />} onClick={() => design(st.id)}>{st.design?.rooms?.length ? 'Open floor plan' : 'Design floor plan'}</Button>}
+                <Button icon={<MapRegular />} onClick={showOnPlan}>Show on site plan</Button>
+              </div>
+              {linked.length > 0 && <><Text weight="semibold" block style={{ margin: '16px 0 6px' }}>Tasks</Text>
+                {linked.map((t) => <Text key={t.id} block size={300}>{t.col === 'Done' ? '✓ ' : '• '}{t.title} · {t.col}</Text>)}</>}
+            </AccordionPanel></AccordionItem>
+          <AccordionItem value="build"><AccordionHeader expandIconPosition="end">Build sheet: crew and materials</AccordionHeader>
+            <AccordionPanel style={{ paddingBottom: 14 }}><BuildSheet key={st.id} st={st} edit={edit} fx={fx} setFx={setFx} /></AccordionPanel></AccordionItem>
+          <AccordionItem value="made"><AccordionHeader expandIconPosition="end">Made of</AccordionHeader>
+            <AccordionPanel style={{ paddingBottom: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                {Object.keys(MATERIALS).map((k) => sel(k[0].toUpperCase() + k.slice(1), k, MATERIALS[k], st.mat[k], (v) => edit(st.id, { mat: { ...st.mat, [k]: v } }, `${k[0].toUpperCase() + k.slice(1)}: ${st.mat[k]} → ${v}`)))}
+              </div>
+            </AccordionPanel></AccordionItem>
+          <AccordionItem value="history"><AccordionHeader expandIconPosition="end" icon={<HistoryRegular />}>History ({st.history.length})</AccordionHeader>
+            <AccordionPanel style={{ paddingBottom: 14 }}>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+                <Textarea value={note} onChange={(_, v) => setNote(v.value)} placeholder="Add a note, e.g. delivery received" style={{ flex: 1 }} resize="vertical" />
+                <Button disabled={!note.trim()} onClick={() => { edit(st.id, {}, `Note: ${note.trim()}`); setNote(''); }}>Add</Button>
+              </div>
+              <ol style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                {[...st.history].reverse().map((h, i) => (
+                  <li key={i} style={{ display: 'grid', gridTemplateColumns: '12px 1fr', gap: 10, padding: '7px 0' }}>
+                    <span style={{ width: 8, height: 8, borderRadius: 8, marginTop: 6, background: i ? tokens.colorNeutralStroke1 : MANGO }} />
+                    <span><Text block size={300}>{h.text}</Text><Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</Text></span>
+                  </li>
+                ))}
+              </ol>
+            </AccordionPanel></AccordionItem>
+        </Accordion>
       </DrawerBody>
     </Drawer>
   );
