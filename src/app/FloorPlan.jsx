@@ -40,7 +40,9 @@ export function quantities(rooms, L, W, H) {
   return { enclosed, porch: rooms.filter((r) => ROOMS[r.kind]?.outdoor).reduce((t, r) => t + area(r), 0), wallLen, wallArea, blocks: Math.ceil(wallArea * 12.5), slab: L * W };
 }
 
-export function FloorPlan({ st, onBack, onSave }) {
+// `embedded`: used inside the Add structure quiz. No title bar or save button; changes go to onChange as they happen,
+// and `extraLeft` (materials, templates) sits at the top of the left panel.
+export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft }) {
   const [L, setL] = useState(st.dims.length || 9);
   const [W, setW] = useState(st.dims.width || 7);
   const [H, setH] = useState(st.design?.wallH || 2.7);
@@ -54,9 +56,10 @@ export function FloorPlan({ st, onBack, onSave }) {
   const issues = useMemo(() => checks(rooms, L, W), [rooms, L, W]);
   const q = useMemo(() => quantities(rooms, L, W, H), [rooms, L, W, H]);
   const bad = new Set(issues.map((i) => i.room));
+  useEffect(() => { if (embedded) onChange?.({ dims: { ...st.dims, length: L, width: W, height: Math.max(st.dims.height || 0, H + 0.3) }, design: { rooms, wallH: H } }); }, [rooms, L, W, H]);
 
   // Plan geometry: 1 m = K px, with a margin for dimension labels.
-  const PAD = 36, K = Math.min(700 / L, 460 / W);
+  const PAD = 36, K = Math.min(embedded ? 560 / L : 700 / L, embedded ? 380 / W : 460 / W);
   const px = (m) => PAD + m * K;
   const toM = (e) => { const r = svg.current.getBoundingClientRect(), s = (PAD * 2 + L * K) / r.width; return [((e.clientX - r.left) * s - PAD) / K, ((e.clientY - r.top) * s - PAD) / K]; };
   const down = (e, r, mode) => { e.stopPropagation(); e.currentTarget.setPointerCapture?.(e.pointerId); setSel(r.id); const [mx, my] = toM(e); drag.current = { id: r.id, mode, mx, my, o: { ...r } }; };
@@ -77,6 +80,10 @@ export function FloorPlan({ st, onBack, onSave }) {
 
   return (
     <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
+      {embedded ? <div style={{ display: 'flex', alignItems: 'center', padding: '0 16px', borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1 }}>
+        <TabList selectedValue={view} onTabSelect={(_, d) => setView(d.value)}><Tab value="plan">Floor plan</Tab><Tab value="3d">3D preview</Tab></TabList>
+        <Text size={200} style={{ marginLeft: 'auto', color: tokens.colorNeutralForeground3 }}>{q.enclosed.toFixed(0)} m² enclosed · {issues.length ? `${issues.length} check${issues.length > 1 ? 's' : ''} to fix` : 'meets the code minimums'}</Text>
+      </div> :
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 24px', borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1, flexWrap: 'wrap' }}>
         <Button appearance="subtle" icon={<ArrowLeftRegular />} onClick={onBack} aria-label="Back to structures" />
         <div><Title2 as="h1" style={{ fontSize: 20 }}>{st.name}: floor plan</Title2><Text block size={200} style={{ color: tokens.colorNeutralForeground3 }}>{st.typeLabel} · {[st.mat.frame, st.mat.walls, st.mat.roof].filter((m) => m !== 'None').join(', ')}</Text></div>
@@ -85,9 +92,10 @@ export function FloorPlan({ st, onBack, onSave }) {
           {dirty && <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>Unsaved changes</Text>}
           <Button appearance="primary" icon={<SaveRegular />} disabled={!dirty} onClick={save}>Save floor plan</Button>
         </div>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '300px minmax(0, 1fr) 300px', minHeight: 0 }}>
+      </div>}
+      <div style={{ display: 'grid', gridTemplateColumns: embedded ? '280px minmax(0, 1fr) 260px' : '300px minmax(0, 1fr) 300px', minHeight: 0 }}>
         <aside className="fp-side" style={{ borderRight: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1, padding: 16, overflowY: 'auto', display: 'grid', alignContent: 'start', gap: 12 }}>
+          {extraLeft}
           <Text weight="semibold">Building</Text>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
             <Field label="Length"><SpinButton value={L} min={2} max={60} step={0.5} onChange={(_, d) => { setL(Math.max(2, +(d.value ?? d.displayValue) || L)); setDirty(true); }} /></Field>

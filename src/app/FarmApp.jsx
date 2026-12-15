@@ -74,7 +74,7 @@ export function FarmApp({ farm }) {
   }, []);
 
   const addStructure = (x) => {
-    const st = { ...x, id: x.name.replace(/\W+/g, '-').toLowerCase() + '-' + Date.now().toString(36).slice(-4), history: [{ at: Date.now(), text: 'Created' }] };
+    const st = { ...x, id: x.name.replace(/\W+/g, '-').toLowerCase() + '-' + Date.now().toString(36).slice(-4), history: x.history || [{ at: Date.now(), text: 'Created' }] };
     update((p) => { p.structures.push(st); return p; });
     queueForPlanner(farm.id, st);
     frame.current?.contentWindow?.postMessage({ type: 'farmivall:place-queued' }, location.origin);

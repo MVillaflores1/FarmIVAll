@@ -115,3 +115,18 @@ export function queueForPlanner(farmId, s) {
 }
 export const money = (n) => (n == null || n === '' ? '—' : `₱${Math.round(+n).toLocaleString()}`);
 export const size = (d) => [d.length && `${d.length} m`, d.width && `${d.width} m`, d.height && `${d.height} m high`].filter(Boolean).join(' × ').replace(' × ' + `${d.height} m high`, `, ${d.height} m high`);
+
+// Starting layouts for buildings people live or work in. Sizes in metres; x along the length, y from the back wall.
+export const LAYOUTS = [
+  { key: 'quarters2', label: 'Caretaker bungalow, 2 bedrooms', dims: { length: 9, width: 9 }, rooms: () => caretakerQuarters().design.rooms },
+  { key: 'bunkhouse', label: 'Workers’ bunkhouse, 2 bunk rooms', dims: { length: 12, width: 8 }, rooms: () => [
+    room('b1', 'Bedroom', 'Bunk room 1', 0, 0, 5, 4), room('b2', 'Bedroom', 'Bunk room 2', 0, 4, 5, 4),
+    room('b3', 'Toilet and bath', 'Toilet and bath 1', 5, 0, 2.5, 2.5), room('b4', 'Toilet and bath', 'Toilet and bath 2', 5, 2.5, 2.5, 2),
+    room('b5', 'Storage', 'Lockers and storage', 5, 4.5, 2.5, 3.5), room('b6', 'Kitchen', 'Kitchen', 7.5, 0, 4.5, 3.5), room('b7', 'Living and dining', 'Dining', 7.5, 3.5, 4.5, 4.5)] },
+  { key: 'office', label: 'Farm office and store room', dims: { length: 8, width: 6 }, rooms: () => [
+    room('o1', 'Office', 'Office', 0, 0, 4, 3.5), room('o2', 'Toilet and bath', 'Toilet and bath', 4, 0, 2, 2), room('o3', 'Laundry', 'Utility', 6, 0, 2, 2),
+    room('o4', 'Storage', 'Store room', 4, 2, 4, 4), room('o5', 'Living and dining', 'Meeting area', 0, 3.5, 4, 2.5)] },
+  { key: 'blank', label: 'Blank: draw your own rooms', dims: null, rooms: () => [] },
+];
+// Types whose design is a floor plan with rooms (everything else is sized as a whole).
+export const ROOMY = ['guardhouse', 'building', 'feedStore', 'pumpHouse', 'compostShed', 'batteryRoom', 'generator'];
