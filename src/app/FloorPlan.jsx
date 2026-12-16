@@ -240,7 +240,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
     if (tool === 'measure') { setMeas(meas && !meas.b ? { a: meas.a, b: [sn(mx), sn(my)] } : { a: [sn(mx), sn(my)], b: null }); return; }
     if (tool === 'door' || tool === 'window') { placeAt(tool, mx, my); return; }
     if (tool === 'room') { svg.current.setPointerCapture?.(e.pointerId); drag.current = { mode: 'draw', x0: sn(mx), y0: sn(my) }; setBox({ x: sn(mx), y: sn(my), w: 0, d: 0 }); return; }
-    setSel(null);
+    pickAt(mx, my);   // a wall of an undivided building, or nothing
   };
   const grab = (e, target, mode) => {
     if (tool !== 'select' || e.button !== 0) return;
@@ -510,7 +510,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
             </div>
             <Button icon={<DeleteRegular />} onClick={remove}>Remove room</Button>
           </div>}
-          {wallSel && <div style={{ display: 'grid', gap: 8, paddingTop: 12, borderTop: `1px solid ${tokens.colorNeutralStroke2}` }}>
+          {wallSel && <div ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })} style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 8, border: `2px solid ${MANGO}` }}>
             <Text weight="semibold">{SIDE_NAME[wallSel.s.side]} wall of {wallSel.r.name}</Text>
             <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{fmt(wallSel.s.b - wallSel.s.a)} m long, {fmt(H)} m high</Text>
             <Field label="Material">
