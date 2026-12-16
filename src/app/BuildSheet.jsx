@@ -1,6 +1,6 @@
 // Build sheet for one structure: the crew (daily rates) and the materials (quantity, unit cost), totalled in PHP and USD.
 // Costs are only what the user enters. The exchange rate is editable and dated.
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Button, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Text, tokens } from '@fluentui/react-components';
 import { AddRegular, DeleteRegular, PeopleRegular, BoxRegular, PlayRegular, SaveRegular } from '@fluentui/react-icons';
 import { quantities } from './FloorPlan.jsx';
@@ -28,7 +28,8 @@ export function BuildSheet({ st, edit, fx, setFx }) {
     const qty = q && item.startsWith('Concrete hollow') ? q.blocks : '';
     setMats([...mats, { id: id(), item, unit, qty, cost: '' }]); setDirty(true);
   };
-  const save = () => { edit(st.id, { build: { crew, materials: mats } }, `Build sheet saved: ${crew.length} crew, ${mats.length} materials, ${php(total)} (${usd(total / rate)})`); setDirty(false); };
+  const bought = mats.filter((m) => m.bought).length;
+  const save = () => { edit(st.id, { build: { crew, materials: mats } }, `Build sheet saved: ${crew.length} crew, ${mats.length} materials${bought ? ` (${bought} bought)` : ''}, ${php(total)} (${usd(total / rate)})`); setDirty(false); };
   const cell = { padding: '4px 4px' }, head = { ...cell, fontSize: 12, color: tokens.colorNeutralForeground3, fontWeight: 600, textAlign: 'left' };
   const num = (v, on, w = 84) => <Input size="small" type="number" min="0" value={v} onChange={(_, d) => on(d.value)} style={{ width: w, minWidth: 0 }} input={{ style: { textAlign: 'right' } }} />;
 
@@ -61,14 +62,25 @@ export function BuildSheet({ st, edit, fx, setFx }) {
         {mats.length ? <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr><th style={head}>Item</th><th style={{ ...head, textAlign: 'right' }}>Qty</th><th style={head}>Unit</th><th style={{ ...head, textAlign: 'right' }}>₱ each</th><th style={{ ...head, textAlign: 'right' }}>Total</th><th /></tr></thead>
           <tbody>{mats.map((m, i) => (
-            <tr key={m.id} style={{ borderTop: `1px solid ${tokens.colorNeutralStroke3}` }}>
+            <Fragment key={m.id}>
+            <tr style={{ borderTop: `1px solid ${tokens.colorNeutralStroke3}` }}>
               <td style={cell}><Input size="small" value={m.item} placeholder="Material" onChange={(_, d) => chg(setMats, mats, i, 'item', d.value)} style={{ width: '100%', minWidth: 0 }} /></td>
               <td style={{ ...cell, textAlign: 'right' }}>{num(m.qty, (v) => chg(setMats, mats, i, 'qty', v), 70)}</td>
               <td style={cell}><Input size="small" value={m.unit} onChange={(_, d) => chg(setMats, mats, i, 'unit', d.value)} style={{ width: 64, minWidth: 0 }} /></td>
               <td style={{ ...cell, textAlign: 'right' }}>{num(m.cost, (v) => chg(setMats, mats, i, 'cost', v), 80)}</td>
               <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}><Text size={200}>{php(n(m.qty) * n(m.cost))}</Text></td>
               <td style={cell}><Button size="small" appearance="subtle" icon={<DeleteRegular />} aria-label={`Remove ${m.item || 'material'}`} onClick={() => { setMats(mats.filter((_, j) => j !== i)); setDirty(true); }} /></td>
-            </tr>))}</tbody>
+            </tr>
+            <tr>
+              <td colSpan={6} style={{ padding: '0 4px 8px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) 200px minmax(0, 2fr)', gap: 6 }}>
+                  <Input size="small" value={m.maker || ''} placeholder="Manufacturer or brand" aria-label={`Manufacturer of ${m.item || 'material'}`} onChange={(_, d) => chg(setMats, mats, i, 'maker', d.value)} style={{ minWidth: 0 }} />
+                  <Input size="small" type="date" contentBefore={<Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>Bought</Text>} value={m.bought || ''} aria-label={`Date ${m.item || 'material'} was bought`} title="Date bought" onChange={(_, d) => chg(setMats, mats, i, 'bought', d.value)} style={{ minWidth: 0 }} />
+                  <Input size="small" value={m.notes || ''} placeholder="Notes, e.g. supplier, receipt number" aria-label={`Notes on ${m.item || 'material'}`} onChange={(_, d) => chg(setMats, mats, i, 'notes', d.value)} style={{ minWidth: 0 }} />
+                </div>
+              </td>
+            </tr>
+            </Fragment>))}</tbody>
         </table> : <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>No materials yet. Hollow blocks start from the floor plan's estimate when the structure has one.</Text>}
       </section>
 
