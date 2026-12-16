@@ -171,9 +171,9 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
   // ----- sheet geometry and pointer work -----
   const toM = (e) => { const p = svg.current.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const m = p.matrixTransform(svg.current.getScreenCTM().inverse()); return [m.x / K, m.y / K]; };
   const sideOf = (o) => { const r = rooms.find((x) => x.id === o.room); return r ? (o.side === 'N' || o.side === 'S' ? r.w : r.d) : 0; };
-  const nearestWall = (mx, my) => {
+  const nearestWall = (mx, my, list = rooms) => {
     let best = null;
-    rooms.filter((r) => !outdoor(r)).forEach((r) => roomSides(r).forEach((s) => {
+    list.filter((r) => !outdoor(r)).forEach((r) => roomSides(r).forEach((s) => {
       const along = s.axis === 'h' ? mx : my, across = s.axis === 'h' ? my : mx;
       if (along < s.a || along > s.b) return;
       const d = Math.abs(across - s.c);
@@ -181,17 +181,28 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
     }));
     return best;
   };
+  // Put a door or window on the wall nearest a point (used by the 2D sheet and by clicks on the 3D model).
+  const placeAt = (type, mx, my) => {
+    let list = rooms;
+    if (!list.some((r) => !outdoor(r))) list = [...rooms, { id: 'r' + Date.now().toString(36), kind: 'Storage', name: 'Main room', x: 0, y: 0, w: L, d: W }];   // undivided building: one room first
+    const hit = nearestWall(mx, my, list); if (!hit) return;
+    const width = type === 'door' ? 0.8 : 1.2, len = hit.s.b - hit.s.a; if (len < width + 0.1) return;
+    const o = { id: `${type[0]}-${Math.random().toString(36).slice(2, 7)}`, type, room: hit.r.id, side: hit.s.side, width, pos: r2(Math.min(Math.max(0.05, sn(hit.along - hit.s.a - width / 2)), len - width - 0.05)) };
+    mark(); if (list !== rooms) setRooms(list); setOpenings([...openings, o]); setSel({ t: 'opening', id: o.id });
+  };
+  // Select whatever is at a point: a door or window first, then the room.
+  const pickAt = (mx, my) => {
+    const o = abs.find((x) => { const along = x.axis === 'h' ? mx : my, across = x.axis === 'h' ? my : mx; return along >= x.a - 0.05 && along <= x.b + 0.05 && Math.abs(across - x.c) < 0.3; });
+    if (o) { setSel({ t: 'opening', id: o.id }); return; }
+    const r = [...rooms].reverse().find((x) => mx >= x.x && mx <= x.x + x.w && my >= x.y && my <= x.y + x.d);
+    setSel(r ? { t: 'room', id: r.id } : null);
+  };
   const down = (e) => {
     const [mx, my] = toM(e);
     if (tool === 'pan' || e.button === 1) { svg.current.setPointerCapture?.(e.pointerId); drag.current = { mode: 'pan', cx: e.clientX, cy: e.clientY, vb, k: 1 / svg.current.getScreenCTM().a }; return; }
     if (e.button !== 0) return;
     if (tool === 'measure') { setMeas(meas && !meas.b ? { a: meas.a, b: [sn(mx), sn(my)] } : { a: [sn(mx), sn(my)], b: null }); return; }
-    if (tool === 'door' || tool === 'window') {
-      const hit = nearestWall(mx, my); if (!hit) return;
-      const width = tool === 'door' ? 0.8 : 1.2, len = hit.s.b - hit.s.a; if (len < width + 0.1) return;
-      const o = { id: `${tool[0]}-${Math.random().toString(36).slice(2, 7)}`, type: tool, room: hit.r.id, side: hit.s.side, width, pos: r2(Math.min(Math.max(0.05, sn(hit.along - hit.s.a - width / 2)), len - width - 0.05)) };
-      mark(); setOpenings([...openings, o]); setSel({ t: 'opening', id: o.id }); return;
-    }
+    if (tool === 'door' || tool === 'window') { placeAt(tool, mx, my); return; }
     if (tool === 'room') { svg.current.setPointerCapture?.(e.pointerId); drag.current = { mode: 'draw', x0: sn(mx), y0: sn(my) }; setBox({ x: sn(mx), y: sn(my), w: 0, d: 0 }); return; }
     setSel(null);
   };
@@ -261,7 +272,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
     setDirty(false);
   };
   keys.current = (e) => {
-    if (/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName) || e.target?.isContentEditable || view === '3d') return;
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName) || e.target?.isContentEditable) return;
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
@@ -462,7 +473,8 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
 
         <section style={{ minWidth: 0, minHeight: 0, display: 'grid', gridTemplateColumns: view === 'split' ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: view === 'split' ? 1 : 0, background: tokens.colorNeutralStroke2 }}>
           {view !== '3d' && sheet}
-          {view !== 'plan' && <Preview rooms={shell ? [...rooms, { id: '__shell', kind: 'Storage', x: 0, y: 0, w: L, d: W }] : rooms} abs={abs} L={L} W={W} H={H} roof={roof} />}
+          {view !== 'plan' && <Preview rooms={shell ? [...rooms, { id: '__shell', kind: 'Storage', x: 0, y: 0, w: L, d: W }] : rooms} abs={abs} L={L} W={W} H={H} roof={roof}
+            tool={tool} setTool={setTool} sel={sel} onPlace={placeAt} onPick={pickAt} />}
         </section>
 
         <aside style={{ borderLeft: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1, padding: 16, overflowY: 'auto' }}>
@@ -487,8 +499,9 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
 }
 
 // 3D model: walls with door and window openings, optional roof, standard views, two projections and a section cut.
-function Preview({ rooms, abs, L, W, H, roof }) {
-  const host = useRef(null), three = useRef(null);
+function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPick }) {
+  const host = useRef(null), three = useRef(null), live = useRef(null);
+  live.current = { tool, onPlace, onPick, L, W };
   const [ortho, setOrtho] = useState(false);
   const [cut, setCut] = useState(100);
   const [active, setActive] = useState('iso');
@@ -511,6 +524,19 @@ function Preview({ rooms, abs, L, W, H, roof }) {
     };
     three.current = t;
     const ro = new ResizeObserver(t.size); ro.observe(el); t.size();
+    // A click (not a drag) on the model places a door or window, or selects what was clicked.
+    const ray = new THREE.Raycaster(); let start = null;
+    const pd = (e) => { start = [e.clientX, e.clientY]; };
+    const pu = (e) => {
+      if (!start || e.button !== 0 || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) return;
+      const r = renderer.domElement.getBoundingClientRect(), c = live.current;
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), t.cam);
+      const hit = ray.intersectObjects(group.children.filter((o) => o.isMesh && !o.userData.skip), false).find((h) => h.point.y <= t.plane.constant + 0.01);
+      if (!hit) { if (c.tool !== 'door' && c.tool !== 'window') c.onPick(-1, -1); return; }
+      const mx = hit.point.x + c.L / 2, my = hit.point.z + c.W / 2;
+      if (c.tool === 'door' || c.tool === 'window') c.onPlace(c.tool, mx, my); else c.onPick(mx, my);
+    };
+    renderer.domElement.addEventListener('pointerdown', pd); renderer.domElement.addEventListener('pointerup', pu);
     let raf; const loop = () => { controls.update(); renderer.render(scene, t.cam); raf = requestAnimationFrame(loop); }; loop();
     return () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); renderer.dispose(); el.removeChild(renderer.domElement); three.current = null; };
   }, []);
@@ -537,6 +563,7 @@ function Preview({ rooms, abs, L, W, H, roof }) {
     const clip = [t.plane];
     const M = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, clippingPlanes: clip, ...extra });
     const wallM = M(0xf4f2ec), lineM = new THREE.LineBasicMaterial({ color: 0x2b3a33, clippingPlanes: clip }), glassM = M(0x9cc7e6, { transparent: true, opacity: 0.45 });
+    const doorM = M(0xb48a5c), pickM = M(0xe8a317), selRoom = sel?.t === 'room' ? sel.id : null, selOpen = sel?.t === 'opening' ? sel.id : null;
     const box = (w, h, d, x, y, z, mat, edges = true) => {
       const geo = new THREE.BoxGeometry(w, h, d), m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m);
       if (edges) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineM); e.position.copy(m.position); g.add(e); }
@@ -544,13 +571,13 @@ function Preview({ rooms, abs, L, W, H, roof }) {
     const ox = -L / 2, oz = -W / 2;
     box(L + 0.3, 0.2, W + 0.3, 0, -0.1, 0, M(0xbdbbb4));
     rooms.forEach((r) => {
-      box(r.w - 0.04, 0.02, r.d - 0.04, ox + r.x + r.w / 2, 0.011, oz + r.y + r.d / 2, M(ROOMS[r.kind].color), false);
+      box(r.w - 0.04, 0.02, r.d - 0.04, ox + r.x + r.w / 2, 0.011, oz + r.y + r.d / 2, M(r.id === selRoom ? 0xf3cf7a : ROOMS[r.kind].color), false);
       if (outdoor(r)) {
         [[r.x + 0.1, r.y + 0.1], [r.x + r.w - 0.1, r.y + 0.1], [r.x + 0.1, r.y + r.d - 0.1], [r.x + r.w - 0.1, r.y + r.d - 0.1]].forEach(([x, z]) => box(0.12, H, 0.12, ox + x, H / 2, oz + z, wallM));
         return;
       }
       roomSides(r).forEach((s) => {
-        const holes = abs.filter((o) => onSide(s, o)).map((o) => ({ a: Math.max(o.a, s.a), b: Math.min(o.b, s.b), type: o.type })).sort((p, q2) => p.a - q2.a);
+        const holes = abs.filter((o) => onSide(s, o)).map((o) => ({ a: Math.max(o.a, s.a), b: Math.min(o.b, s.b), type: o.type, on: o.id === selOpen })).sort((p, q2) => p.a - q2.a);
         const piece = (a, b, y0, y1, ea, eb, mat = wallM, thick = T) => {
           if (b - a < 0.01 || y1 - y0 < 0.01) return;
           const a2 = a - (ea ? T / 2 : 0), b2 = b + (eb ? T / 2 : 0), len = b2 - a2, mid = (a2 + b2) / 2, y = (y0 + y1) / 2;
@@ -559,8 +586,8 @@ function Preview({ rooms, abs, L, W, H, roof }) {
         let at = s.a;
         holes.forEach((h) => {
           piece(at, h.a, 0, H, at === s.a, false);
-          if (h.type === 'door') piece(h.a, h.b, DOOR_H, H);
-          else { piece(h.a, h.b, 0, SILL); piece(h.a, h.b, SILL + WIN_H, H); piece(h.a, h.b, SILL, SILL + WIN_H, false, false, glassM, 0.03); }
+          if (h.type === 'door') { piece(h.a, h.b, DOOR_H, H); piece(h.a + 0.03, h.b - 0.03, 0, DOOR_H, false, false, h.on ? pickM : doorM, 0.05); }
+          else { piece(h.a, h.b, 0, SILL); piece(h.a, h.b, SILL + WIN_H, H); piece(h.a, h.b, SILL, SILL + WIN_H, false, false, h.on ? pickM : glassM, 0.03); }
           at = Math.max(at, h.b);
         });
         piece(at, s.b, 0, H, at === s.a, true);
@@ -572,17 +599,23 @@ function Preview({ rooms, abs, L, W, H, roof }) {
       else { sh.moveTo(-W / 2 - o, H); sh.lineTo(W / 2 + o, H); sh.lineTo(W / 2 + o, H + 0.12); sh.lineTo(-W / 2 - o, H + 0.12 + (W + 2 * o) * 0.18); }
       sh.closePath();
       const geo = new THREE.ExtrudeGeometry(sh, { depth: L + 2 * o, bevelEnabled: false }); geo.rotateY(Math.PI / 2); geo.translate(-(L / 2 + o), 0, 0);
-      g.add(new THREE.Mesh(geo, M(0x9a4a35, { side: THREE.DoubleSide })));
+      const roofMesh = new THREE.Mesh(geo, M(0x9a4a35, { side: THREE.DoubleSide })); roofMesh.userData.skip = true; g.add(roofMesh);
       g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineM));
     }
     if (!t.viewed) { t.viewed = true; look('iso'); }
-  }, [rooms, abs, L, W, H, roof]);
+  }, [rooms, abs, L, W, H, roof, sel]);
 
+  const placing = tool === 'door' || tool === 'window';
   const chip = { background: tokens.colorNeutralBackground1, borderRadius: 8, boxShadow: tokens.shadow4, padding: 4, display: 'flex', alignItems: 'center', gap: 2 };
   return (
     <div style={{ position: 'relative', minWidth: 0, minHeight: 380, background: '#eef0ec' }}>
-      <div ref={host} style={{ position: 'absolute', inset: 0 }} aria-label="3D model of the floor plan" />
+      <div ref={host} style={{ position: 'absolute', inset: 0, cursor: placing ? 'copy' : 'default' }} aria-label="3D model of the floor plan" />
       <div style={{ position: 'absolute', left: 10, top: 10, right: 10, display: 'flex', gap: 8, flexWrap: 'wrap', pointerEvents: 'none' }}>
+        <div style={{ ...chip, pointerEvents: 'auto' }} role="toolbar" aria-label="3D tools">
+          <Tooltip content="Select: click a room, door or window (V)" relationship="label"><ToggleButton size="small" appearance="subtle" checked={!placing} icon={<CursorRegular />} onClick={() => setTool('select')} /></Tooltip>
+          <Tooltip content="Door: click a wall (D)" relationship="label"><ToggleButton size="small" appearance="subtle" checked={tool === 'door'} icon={<DoorRegular />} onClick={() => setTool('door')}>Door</ToggleButton></Tooltip>
+          <Tooltip content="Window: click a wall (W)" relationship="label"><ToggleButton size="small" appearance="subtle" checked={tool === 'window'} icon={<WindowRegular />} onClick={() => setTool('window')}>Window</ToggleButton></Tooltip>
+        </div>
         <div style={{ ...chip, pointerEvents: 'auto' }} role="toolbar" aria-label="Views">
           {[['iso', '3D'], ['top', 'Top'], ['front', 'Front'], ['right', 'Side']].map(([k, l]) => <ToggleButton key={k} size="small" appearance="subtle" checked={active === k} onClick={() => look(k)}>{l}</ToggleButton>)}
         </div>
@@ -593,7 +626,7 @@ function Preview({ rooms, abs, L, W, H, roof }) {
           <Text size={200} style={{ width: 44, fontVariantNumeric: 'tabular-nums' }}>{cut >= 100 ? 'off' : `${(0.25 + ((top - 0.25) * cut) / 100).toFixed(1)} m`}</Text>
         </div>
       </div>
-      <Text size={200} style={{ position: 'absolute', left: 12, bottom: 8, color: '#5b665f', pointerEvents: 'none' }}>Drag to orbit · right-drag to pan · scroll to zoom · grid 1 m</Text>
+      <Text size={200} style={{ position: 'absolute', left: 12, bottom: 8, color: '#5b665f', pointerEvents: 'none' }}>{placing ? `Click a wall to place a ${tool}. Drag to orbit.` : 'Click a room, door or window to select it · drag to orbit · right-drag to pan · scroll to zoom'}</Text>
     </div>
   );
 }
