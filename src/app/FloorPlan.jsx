@@ -519,7 +519,7 @@ function Preview({ rooms, abs, L, W, H, roof }) {
     const t = three.current; if (!t) return; setActive(name);
     const m = Math.max(L, W), d = m * 1.9;
     const p = { iso: [m * 1.25, m * 1.45, m * 2.0], top: [0, d * 1.25, 0.01], front: [0, H * 0.5, d * 1.3], right: [d * 1.3, H * 0.5, 0] }[name];
-    const k = t.persp.aspect < 1.3 ? 1.3 / t.persp.aspect : 1; p.forEach((v, i) => { p[i] = v * k; });   // narrow pane: step back so the whole building shows
+    const k = t.persp.aspect < 1.3 ? Math.min(1.5, 1.3 / t.persp.aspect) : 1; p.forEach((v, i) => { p[i] = v * k; });   // narrow pane: step back so the whole building shows
     t.controls.target.set(0, name === 'top' ? 0 : H * 0.4, 0);
     t.persp.position.set(...p); t.orth.position.set(...p); t.orth.zoom = 1; t.span = m * 0.85 * k; t.size(); t.controls.update();
   };
