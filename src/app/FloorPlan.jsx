@@ -115,7 +115,7 @@ export function quantities(rooms, L, W, H, openings = []) {
   // so add half the perimeter of the enclosed block.
   const bx = inside.length ? Math.max(...inside.map((r) => r.x + r.w)) - Math.min(...inside.map((r) => r.x)) : 0;
   const by = inside.length ? Math.max(...inside.map((r) => r.y + r.d)) - Math.min(...inside.map((r) => r.y)) : 0;
-  const wallLen = inside.reduce((t, r) => t + (r.w + r.d), 0) + bx + by;
+  const wallLen = inside.length ? inside.reduce((t, r) => t + (r.w + r.d), 0) + bx + by : 2 * (L + W);   // no rooms yet: just the outside walls
   const live = openings.filter((o) => inside.some((r) => r.id === o.room));
   const openArea = live.reduce((t, o) => t + o.width * (o.type === 'door' ? Math.min(DOOR_H, H) : WIN_H), 0);
   const wallArea = Math.max(0, wallLen * H - openArea);
@@ -165,6 +165,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
   const issues = useMemo(() => checks(rooms, L, W, openings), [rooms, L, W, openings]);
   const q = useMemo(() => quantities(rooms, L, W, H, openings), [rooms, L, W, H, openings]);
   const bad = new Set(issues.map((i) => i.room));
+  const shell = !rooms.some((r) => !outdoor(r));   // nothing divided yet: show the building's outside walls
   useEffect(() => { if (embedded) onChange?.({ dims: { ...st.dims, length: L, width: W, height: Math.max(st.dims.height || 0, H + 0.3) }, design: { rooms, wallH: H, openings, roof } }); }, [rooms, openings, L, W, H, roof]);
 
   // ----- sheet geometry and pointer work -----
@@ -340,7 +341,10 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
             <pattern id="fp-major" width={K} height={K} patternUnits="userSpaceOnUse"><rect width={K} height={K} fill="url(#fp-minor)" /><path d={`M ${K} 0 L 0 0 0 ${K}`} fill="none" stroke="#d9dfd5" strokeWidth="1" /></pattern>
           </defs>
           <rect x={-60 * K} y={-60 * K} width={(L + 120) * K} height={(W + 120) * K} fill="url(#fp-major)" />
-          <rect x={0} y={0} width={px(L)} height={px(W)} fill="rgba(46,107,63,.04)" stroke="#7d8a82" strokeWidth="1" strokeDasharray="10 4 2 4" />
+          {shell ? <>
+            <rect x={0} y={0} width={px(L)} height={px(W)} fill="rgba(46,107,63,.05)" stroke={INK} strokeWidth={T * K} />
+            <text x={px(L / 2)} y={px(W / 2)} textAnchor="middle" fontSize="12" fill="#5b665f" pointerEvents="none">One open space, {fmt(L)} × {fmt(W)} m. Add rooms to divide it.</text>
+          </> : <rect x={0} y={0} width={px(L)} height={px(W)} fill="rgba(46,107,63,.04)" stroke="#7d8a82" strokeWidth="1" strokeDasharray="10 4 2 4" />}
           {rooms.map((r) => {
             const on = sel?.t === 'room' && sel.id === r.id, out = outdoor(r);
             return (
@@ -458,7 +462,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
 
         <section style={{ minWidth: 0, minHeight: 0, display: 'grid', gridTemplateColumns: view === 'split' ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: view === 'split' ? 1 : 0, background: tokens.colorNeutralStroke2 }}>
           {view !== '3d' && sheet}
-          {view !== 'plan' && <Preview rooms={rooms} abs={abs} L={L} W={W} H={H} roof={roof} />}
+          {view !== 'plan' && <Preview rooms={shell ? [...rooms, { id: '__shell', kind: 'Storage', x: 0, y: 0, w: L, d: W }] : rooms} abs={abs} L={L} W={W} H={H} roof={roof} />}
         </section>
 
         <aside style={{ borderLeft: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1, padding: 16, overflowY: 'auto' }}>
@@ -515,8 +519,9 @@ function Preview({ rooms, abs, L, W, H, roof }) {
     const t = three.current; if (!t) return; setActive(name);
     const m = Math.max(L, W), d = m * 1.9;
     const p = { iso: [m * 1.25, m * 1.45, m * 2.0], top: [0, d * 1.25, 0.01], front: [0, H * 0.5, d * 1.3], right: [d * 1.3, H * 0.5, 0] }[name];
+    const k = t.persp.aspect < 1.3 ? 1.3 / t.persp.aspect : 1; p.forEach((v, i) => { p[i] = v * k; });   // narrow pane: step back so the whole building shows
     t.controls.target.set(0, name === 'top' ? 0 : H * 0.4, 0);
-    t.persp.position.set(...p); t.orth.position.set(...p); t.orth.zoom = 1; t.span = m * 0.85; t.size(); t.controls.update();
+    t.persp.position.set(...p); t.orth.position.set(...p); t.orth.zoom = 1; t.span = m * 0.85 * k; t.size(); t.controls.update();
   };
   useEffect(() => {
     const t = three.current; if (!t) return; const from = t.cam;
