@@ -25,6 +25,12 @@ const T = 0.15;                     // wall thickness, m
 const K = 50;                       // drawing units per metre
 const DOOR_H = 2.1, SILL = 0.9, WIN_H = 1.2;
 const INK = '#1c2620', DIM = '#3f5b8a';
+const DOOR_STYLES = ['Single swing', 'Double swing', 'Sliding', 'Roll-up', 'Open doorway'];
+const DOOR_MATS = ['Wood', 'Steel', 'Glass', 'Steel mesh'];
+const DOOR_SIZES = [['0.70 × 2.10 m, toilet', 0.7, 2.1, 'Single swing'], ['0.80 × 2.10 m, room', 0.8, 2.1, 'Single swing'], ['0.90 × 2.10 m, main door', 0.9, 2.1, 'Single swing'],
+  ['1.20 × 2.10 m, double', 1.2, 2.1, 'Double swing'], ['1.80 × 2.10 m, double', 1.8, 2.1, 'Double swing'], ['2.40 × 2.40 m, roll-up', 2.4, 2.4, 'Roll-up'], ['3.00 × 3.00 m, roll-up', 3, 3, 'Roll-up']];
+const WIN_SIZES = [['0.60 × 0.60 m, toilet', 0.6, 0.6, 1.5], ['1.00 × 1.00 m', 1, 1, 1.0], ['1.20 × 1.20 m', 1.2, 1.2, 0.9], ['1.50 × 1.20 m', 1.5, 1.2, 0.9], ['2.00 × 1.20 m', 2, 1.2, 0.9]];
+const oH = (o) => o.height ?? (o.type === 'door' ? DOOR_H : WIN_H), oSill = (o) => o.sill ?? SILL;
 const area = (r) => r.w * r.d;
 const r2 = (v) => +v.toFixed(2);
 const fmt = (v) => v.toFixed(2);
@@ -128,7 +134,7 @@ export function quantities(rooms, L, W, H, openings = [], walls = {}, defWall = 
   const by = inside.length ? Math.max(...inside.map((r) => r.y + r.d)) - Math.min(...inside.map((r) => r.y)) : 0;
   const wallLen = inside.length ? inside.reduce((t, r) => t + (r.w + r.d), 0) + bx + by : 2 * (L + W);   // no rooms yet: just the outside walls
   const live = openings.filter((o) => inside.some((r) => r.id === o.room));
-  const openArea = live.reduce((t, o) => t + o.width * (o.type === 'door' ? Math.min(DOOR_H, H) : WIN_H), 0);
+  const openArea = live.reduce((t, o) => t + o.width * Math.min(oH(o), H), 0);
   const wallArea = Math.max(0, wallLen * H - openArea);
   // Share of the walls that is hollow block: outside walls count in full, walls shared by two rooms count half from each side.
   let all = 0, block = 0;
@@ -349,15 +355,25 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
       mark2 = h ? <><rect x={a} y={c - t / 2 + 1} width={w} height={t - 2} fill="#eaf3fb" stroke={col} strokeWidth="1" /><line x1={a} x2={b} y1={c} y2={c} stroke={col} strokeWidth="1" /></>
         : <><rect x={c - t / 2 + 1} y={a} width={t - 2} height={w} fill="#eaf3fb" stroke={col} strokeWidth="1" /><line y1={a} y2={b} x1={c} x2={c} stroke={col} strokeWidth="1" /></>;
     } else {
-      const hinge = o.flip ? b : a, end = o.flip ? a : b;
-      const [hx, hy] = h ? [hinge, c] : [c, hinge], [ex, ey] = h ? [end, c] : [c, end], lx = hx + o.inward[0] * w, ly = hy + o.inward[1] * w;
-      const sweep = (lx - hx) * (ey - hy) - (ly - hy) * (ex - hx) > 0 ? 1 : 0;
-      mark2 = <><line x1={hx} y1={hy} x2={lx} y2={ly} stroke={col} strokeWidth="2" /><path d={`M ${lx} ${ly} A ${w} ${w} 0 0 ${sweep} ${ex} ${ey}`} fill="none" stroke={col} strokeWidth="1" strokeDasharray="4 3" /></>;
+      const style = o.style || 'Single swing';
+      const leaf = (hinge, end, key) => {
+        const len = Math.abs(end - hinge), [hx, hy] = h ? [hinge, c] : [c, hinge], [ex, ey] = h ? [end, c] : [c, end], lx = hx + o.inward[0] * len, ly = hy + o.inward[1] * len;
+        const sweep = (lx - hx) * (ey - hy) - (ly - hy) * (ex - hx) > 0 ? 1 : 0;
+        return <g key={key}><line x1={hx} y1={hy} x2={lx} y2={ly} stroke={col} strokeWidth="2" /><path d={`M ${lx} ${ly} A ${len} ${len} 0 0 ${sweep} ${ex} ${ey}`} fill="none" stroke={col} strokeWidth="1" strokeDasharray="4 3" /></g>;
+      };
+      const at = (along, off) => (h ? [along, c + o.inward[1] * off] : [c + o.inward[0] * off, along]);
+      const seg = (p1, p2, extra) => <line x1={p1[0]} y1={p1[1]} x2={p2[0]} y2={p2[1]} stroke={col} {...extra} />;
+      if (style === 'Double swing') mark2 = <>{leaf(a, (a + b) / 2, 'l')}{leaf(b, (a + b) / 2, 'r')}</>;
+      else if (style === 'Sliding') { const d = t / 2 + 4, to = o.flip ? a - w * 0.9 : b + w * 0.9; mark2 = <>{seg(at(a, d), at(b, d), { strokeWidth: 3 })}{seg(at(Math.min(a, to), d + 3), at(Math.max(b, to), d + 3), { strokeWidth: 1, strokeDasharray: '3 3' })}</>; }
+      else if (style === 'Roll-up') mark2 = <>{seg(at(a, -2), at(b, -2), { strokeWidth: 1, strokeDasharray: '5 3' })}{seg(at(a, 2), at(b, 2), { strokeWidth: 1, strokeDasharray: '5 3' })}</>;
+      else if (style === 'Open doorway') mark2 = null;
+      else mark2 = leaf(o.flip ? b : a, o.flip ? a : b, 's');
     }
     return (
       <g key={o.id} style={{ cursor: tool === 'select' ? (h ? 'ew-resize' : 'ns-resize') : undefined }} onPointerDown={(e) => grab(e, openings.find((x) => x.id === o.id), 'open')}>
         {gap}{mark2}
         <rect x={h ? a : c - 10} y={h ? c - 10 : a} width={h ? w : 20} height={h ? 20 : w} fill="transparent" />
+        {on && <text x={h ? (a + b) / 2 : c - o.inward[0] * 16} y={h ? c - o.inward[1] * 16 + 3 : (a + b) / 2} textAnchor="middle" fontSize="9" fontWeight="700" fill={INK} stroke="#fff" strokeWidth="3" paintOrder="stroke" pointerEvents="none">{fmt(o.width)} × {fmt(oH(o))}</text>}
       </g>
     );
   };
@@ -524,16 +540,29 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
               <Button icon={<WindowRegular />} onClick={() => placeAt('window', ...(wallSel.s.axis === 'h' ? [(wallSel.s.a + wallSel.s.b) / 2, wallSel.s.c] : [wallSel.s.c, (wallSel.s.a + wallSel.s.b) / 2]))}>Add window</Button>
             </div>
           </div>}
-          {opening && <div style={{ display: 'grid', gap: 8, paddingTop: 12, borderTop: `1px solid ${tokens.colorNeutralStroke2}` }}>
-            <Text weight="semibold">{opening.type === 'door' ? 'Door' : 'Window'} in {rooms.find((r) => r.id === opening.room)?.name}</Text>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <Field label="Width (m)"><SpinButton value={opening.width} min={0.4} max={Math.max(0.4, sideOf(opening) - 0.1)} step={0.1} onChange={(_, d) => setO('width', r2(Math.min(Math.max(0.4, num(d, opening.width)), Math.max(0.4, sideOf(opening) - 0.1))))} /></Field>
-              <Field label="From corner (m)"><SpinButton value={opening.pos} min={0.05} max={Math.max(0.05, sideOf(opening) - opening.width - 0.05)} step={step} onChange={(_, d) => setO('pos', r2(Math.min(Math.max(0.05, num(d, opening.pos)), Math.max(0.05, sideOf(opening) - opening.width - 0.05))))} /></Field>
-            </div>
-            <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{opening.type === 'door' ? `${DOOR_H} m high.` : `${WIN_H} m high, sill at ${SILL} m.`}</Text>
-            {opening.type === 'door' && <Button icon={<FlipHorizontalRegular />} onClick={() => setO('flip', !opening.flip)}>Flip swing</Button>}
-            <Button icon={<DeleteRegular />} onClick={remove}>Remove {opening.type}</Button>
-          </div>}
+          {opening && (() => {
+            const door = opening.type === 'door', maxW = Math.max(0.4, r2(sideOf(opening) - 0.1)), sizes = door ? DOOR_SIZES : WIN_SIZES;
+            const patch = (x) => { mark(); setOpenings(openings.map((o) => { if (o.id !== opening.id) return o; const n = { ...o, ...x }; n.width = r2(Math.min(n.width, maxW)); n.pos = r2(Math.max(0.05, Math.min(n.pos, sideOf(o) - n.width - 0.05))); return n; })); };
+            return (
+              <div ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })} style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 8, border: `2px solid ${MANGO}` }}>
+                <Text weight="semibold">{door ? 'Door' : 'Window'} in {rooms.find((r) => r.id === opening.room)?.name}</Text>
+                {door && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <Field label="Design"><Dropdown value={opening.style || 'Single swing'} selectedOptions={[opening.style || 'Single swing']} onOptionSelect={(_, d) => patch({ style: d.optionValue })} style={{ minWidth: 0 }}>{DOOR_STYLES.map((x) => <Option key={x}>{x}</Option>)}</Dropdown></Field>
+                  <Field label="Made of"><Dropdown value={opening.mat || 'Wood'} selectedOptions={[opening.mat || 'Wood']} disabled={opening.style === 'Open doorway'} onOptionSelect={(_, d) => patch({ mat: d.optionValue })} style={{ minWidth: 0 }}>{DOOR_MATS.map((x) => <Option key={x}>{x}</Option>)}</Dropdown></Field>
+                </div>}
+                <Field label="Standard size"><Dropdown placeholder="Pick a size" value="" selectedOptions={[]} onOptionSelect={(_, d) => { const z = sizes[+d.optionValue]; patch(door ? { width: z[1], height: Math.min(z[2], H), style: z[3] } : { width: z[1], height: z[2], sill: Math.min(z[3], Math.max(0, H - z[2])) }); }} style={{ minWidth: 0 }}>
+                  {sizes.map((z, i) => <Option key={z[0]} value={String(i)} disabled={z[1] > maxW}>{z[0]}</Option>)}</Dropdown></Field>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <Field label="Width (m)"><SpinButton value={opening.width} min={0.4} max={maxW} step={0.05} onChange={(_, d) => patch({ width: Math.min(Math.max(0.4, num(d, opening.width)), maxW) })} /></Field>
+                  <Field label="Height (m)"><SpinButton value={oH(opening)} min={0.3} max={door ? H : Math.max(0.3, r2(H - oSill(opening)))} step={0.05} onChange={(_, d) => patch({ height: r2(Math.min(Math.max(0.3, num(d, oH(opening))), door ? H : H - oSill(opening))) })} /></Field>
+                  {!door && <Field label="Sill height (m)"><SpinButton value={oSill(opening)} min={0} max={Math.max(0, r2(H - oH(opening)))} step={0.05} onChange={(_, d) => patch({ sill: r2(Math.min(Math.max(0, num(d, oSill(opening))), H - oH(opening))) })} /></Field>}
+                  <Field label="From corner (m)"><SpinButton value={opening.pos} min={0.05} max={Math.max(0.05, r2(sideOf(opening) - opening.width - 0.05))} step={step} onChange={(_, d) => patch({ pos: num(d, opening.pos) })} /></Field>
+                </div>
+                {door && !['Roll-up', 'Open doorway'].includes(opening.style) && <Button icon={<FlipHorizontalRegular />} onClick={() => patch({ flip: !opening.flip })}>{opening.style === 'Sliding' ? 'Slide the other way' : 'Flip swing'}</Button>}
+                <Button icon={<DeleteRegular />} onClick={remove}>Remove {opening.type}</Button>
+              </div>
+            );
+          })()}
         </aside>
 
         <section style={{ minWidth: 0, minHeight: 0, display: 'grid', gridTemplateColumns: view === 'split' ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: view === 'split' ? 1 : 0, background: tokens.colorNeutralStroke2 }}>
@@ -645,7 +674,7 @@ function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPic
       tx.repeat.set(Math.max(1, Math.round(len / (kind === 'mesh' ? 0.15 : 0.12))), kind === 'mesh' ? Math.max(1, Math.round(h / 0.15)) : 1);
       return new THREE.MeshStandardMaterial({ map: tx, transparent: true, side: THREE.DoubleSide, roughness: 0.8, clippingPlanes: clip, ...(kind === 'mesh' ? { alphaTest: 0.04, depthWrite: false } : { alphaTest: 0.35 }) });
     };
-    const doorM = M(0xb48a5c), pickM = M(0xe8a317), selRoom = sel?.t === 'room' ? sel.id : null, selOpen = sel?.t === 'opening' ? sel.id : null;
+    const doorM = M(0xb48a5c), steelM = M(0x8d979e, { roughness: 0.5, metalness: 0.4 }), pickM = M(0xe8a317), selRoom = sel?.t === 'room' ? sel.id : null, selOpen = sel?.t === 'opening' ? sel.id : null;
     const box = (w, h, d, x, y, z, mat, edges = true) => {
       const geo = new THREE.BoxGeometry(w, h, d), m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m);
       if (edges === 'pick') { const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), pickLine); e.position.copy(m.position); g.add(e); m.visible = false; m.userData.skip = true; }
@@ -660,18 +689,18 @@ function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPic
         return;
       }
       roomSides(r).forEach((s) => {
-        const holes = abs.filter((o) => onSide(s, o)).map((o) => ({ a: Math.max(o.a, s.a), b: Math.min(o.b, s.b), type: o.type, on: o.id === selOpen })).sort((p, q2) => p.a - q2.a);
+        const holes = abs.filter((o) => onSide(s, o)).map((o) => ({ a: Math.max(o.a, s.a), b: Math.min(o.b, s.b), type: o.type, on: o.id === selOpen, hh: Math.min(oH(o), H), sill: oSill(o), style: o.style || 'Single swing', mat: o.mat || 'Wood', dir: s.axis === 'h' ? o.inward[1] : o.inward[0] })).sort((p, q2) => p.a - q2.a);
         const kind = r.id === '__shell' ? wallKind({}, defWall) : wallKind(walls, defWall, r.id, s.side);
-        const put = (len, mid, y0, y1, mat, thick, edges) => {
+        const put = (len, mid, y0, y1, mat, thick, edges, off = 0) => {
           if (y1 - y0 < 0.01) return; const y = (y0 + y1) / 2;
-          if (s.axis === 'h') box(len, y1 - y0, thick, ox + mid, y, oz + s.c, mat, edges); else box(thick, y1 - y0, len, ox + s.c, y, oz + mid, mat, edges);
+          if (s.axis === 'h') box(len, y1 - y0, thick, ox + mid, y, oz + s.c + off, mat, edges); else box(thick, y1 - y0, len, ox + s.c + off, y, oz + mid, mat, edges);
         };
         // A solid stretch of wall, drawn in this wall's material. `mat` is given for glass and door leaves.
-        const piece = (a, b, y0, y1, ea, eb, mat, thick = T) => {
+        const piece = (a, b, y0, y1, ea, eb, mat, thick = T, off = 0) => {
           if (b - a < 0.01 || y1 - y0 < 0.01) return;
           const a2 = a - (ea ? T / 2 : 0), b2 = b + (eb ? T / 2 : 0), len = b2 - a2, mid = (a2 + b2) / 2;
           if (kind === 'None') return;   // an open side has no wall, door leaf or glass
-          if (mat) { put(len, mid, y0, y1, mat, thick, true); return; }
+          if (mat) { put(len, mid, y0, y1, mat, thick, true, off); return; }
           if (kind === 'Steel mesh') put(len, mid, y0, y1, texM('mesh', len, y1 - y0), 0.04, false);
           else if (kind === 'Wood or bamboo slats') put(len, mid, y0, y1, texM('slats', len, y1 - y0), 0.05, false);
           else if (kind === 'Open sides with curtains') { put(len, mid, y0, Math.min(y1, 0.6), wallM, T, true); put(len, mid, Math.max(y0, 0.6), y1, curtainM, 0.02, false); }
@@ -682,8 +711,17 @@ function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPic
         let at = s.a;
         holes.forEach((h) => {
           piece(at, h.a, 0, H, at === s.a, false);
-          if (h.type === 'door') { piece(h.a, h.b, DOOR_H, H); piece(h.a + 0.03, h.b - 0.03, 0, DOOR_H, false, false, h.on ? pickM : doorM, 0.05); }
-          else { piece(h.a, h.b, 0, SILL); piece(h.a, h.b, SILL + WIN_H, H); piece(h.a, h.b, SILL, SILL + WIN_H, false, false, h.on ? pickM : glassM, 0.03); }
+          if (h.type === 'door') {
+            piece(h.a, h.b, h.hh, H);
+            const lm = h.on ? pickM : h.mat === 'Steel' ? steelM : h.mat === 'Glass' ? glassM : h.mat === 'Steel mesh' ? texM('mesh', h.b - h.a, h.hh) : doorM, mid = (h.a + h.b) / 2;
+            if (h.style === 'Double swing') { piece(h.a + 0.03, mid - 0.012, 0, h.hh, false, false, lm, 0.05); piece(mid + 0.012, h.b - 0.03, 0, h.hh, false, false, lm, 0.05); }
+            else if (h.style === 'Sliding') { piece(h.a - 0.03, h.b + 0.03, 0, h.hh, false, false, lm, 0.05, h.dir * 0.13); piece(h.a - 0.1, h.b + 0.1, h.hh, Math.min(H, h.hh + 0.08), false, false, steelM, 0.07, h.dir * 0.13); }
+            else if (h.style === 'Roll-up') { piece(h.a + 0.03, h.b - 0.03, 0, h.hh, false, false, h.on ? pickM : h.mat === 'Wood' ? steelM : lm, 0.04); piece(h.a, h.b, Math.max(0, h.hh - 0.02), Math.min(H, h.hh + 0.28), false, false, steelM, 0.26, h.dir * 0.2); }
+            else if (h.style !== 'Open doorway') piece(h.a + 0.03, h.b - 0.03, 0, h.hh, false, false, lm, 0.05);
+          } else {
+            const top = Math.min(H, h.sill + h.hh);
+            piece(h.a, h.b, 0, h.sill); piece(h.a, h.b, top, H); piece(h.a, h.b, h.sill, top, false, false, h.on ? pickM : glassM, 0.03);
+          }
           at = Math.max(at, h.b);
         });
         piece(at, s.b, 0, H, at === s.a, true);
