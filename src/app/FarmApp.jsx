@@ -15,8 +15,9 @@ import { FloorPlan } from './FloorPlan.jsx';
 import { SitePlan } from './SitePlan.jsx';
 import { BuildSheet } from './BuildSheet.jsx';
 import { SaveFarm } from './SaveFarm.jsx';
+import { StructurePage, Thumb, stagesOf } from './StructurePage.jsx';
 import { ringArea, fmtArea } from './data.js';
-import { PHASES, STATUSES, STATUS_COLOR, TASK_COLS, MATERIALS, library, loadProject, saveProject, queueForPlanner, money, size } from './project.js';
+import { PHASES, STATUSES, STATUS_COLOR, TASK_COLS, MATERIALS, library, loadProject, saveProject, queueForPlanner, queueRemoval, designable, money, size } from './project.js';
 import { MANGO } from './theme.js';
 
 const NAV = [
@@ -24,7 +25,7 @@ const NAV = [
     ['tasks', 'Tasks', BoardRegular], ['schedule', 'Schedule', CalendarLtrRegular], ['log', 'Daily log', NotebookRegular], ['budget', 'Budget', MoneyRegular]]],
   ['Farm', [['library', 'Structure library', LibraryRegular], ['apps', 'Apps', CubeRegular], ['data', 'Data', DatabaseRegular]]],
 ];
-const PAGE_NAME = { ...Object.fromEntries(NAV.flatMap(([, l]) => l.map(([k, n]) => [k, n]))), design: 'Floor plan' };
+const PAGE_NAME = { ...Object.fromEntries(NAV.flatMap(([, l]) => l.map(([k, n]) => [k, n]))), design: 'Design', structure: 'Structure' };
 const DAY = 86400000;
 const dfmt = (iso) => (iso ? new Date(iso + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—');
 const when = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -50,7 +51,9 @@ export function FarmApp({ farm }) {
   const [page, setPage] = useState('overview');
   const [proj, setProj] = useState(() => loadProject(farm));
   const [wizard, setWizard] = useState(false);
-  const [openId, setOpenId] = useState(null);
+  const [openId, setOpenIdRaw] = useState(null);
+  // Opening a structure goes to its own page.
+  const setOpenId = (id) => { setOpenIdRaw(id); if (id) setPage('structure'); };
   const [taskDlg, setTaskDlg] = useState(null);
   const [cmd, setCmd] = useState(false);
   const [logDlg, setLogDlg] = useState(false);
@@ -85,6 +88,23 @@ export function FarmApp({ farm }) {
     const st = p.structures.find((x) => x.id === id); Object.assign(st, patch); st.history.push({ at: Date.now(), text: note }); return p;
   });
 
+  const current = proj.structures.find((x) => x.id === (page === 'design' ? designId : openId));
+  const toMap = (msg) => frame.current?.contentWindow?.postMessage(msg, location.origin);
+  const duplicateStructure = (src) => {
+    const names = new Set(proj.structures.map((x) => x.name.toLowerCase()));
+    const m = src.name.match(/^(.*?)(\d+)$/); let name = `${src.name} copy`;
+    if (m) { let k = +m[2] + 1; while (names.has(`${m[1]}${k}`.toLowerCase())) k++; name = `${m[1]}${k}`; }
+    const copy = { ...structuredClone(src), id: name.replace(/\W+/g, '-').toLowerCase() + '-' + Date.now().toString(36).slice(-4), name, status: 'Planned', spent: [], history: [{ at: Date.now(), text: `Created as a copy of ${src.name}` }] };
+    update((p) => { p.structures.push(copy); return p; });
+    setOpenId(copy.id);
+  };
+  const removeStructure = (st) => {
+    queueRemoval(farm.id, st);
+    update((p) => { p.structures = p.structures.filter((x) => x.id !== st.id); p.tasks.forEach((t) => { if (t.structure === st.id) t.structure = ''; }); return p; });
+    toMap({ type: 'farmivall:cmd', cmd: 'designs' });
+    setOpenIdRaw(null); setPage('structures');
+  };
+  const fx = proj.fx || { rate: 61.83, asOf: '2026-07-24', source: 'reference' };
   const props = { s, farm, proj, update, setPage, open: setOpenId, add: () => setWizard(true), setTaskDlg, logDlg, setLogDlg };
   return (
     <div className={s.shell}>
@@ -106,7 +126,9 @@ export function FarmApp({ farm }) {
       </nav>
       <main className={s.main} style={{ display: 'flex', flexDirection: 'column' }}>
         <div className={s.bar}>
-          <Text className={s.muted}>{farm.name}</Text><ChevronRightRegular className={s.muted} /><Text weight="semibold">{PAGE_NAME[page]}</Text>
+          <Text className={s.muted}>{farm.name}</Text><ChevronRightRegular className={s.muted} />
+          {(page === 'structure' || page === 'design') && current ? <><Button appearance="transparent" size="small" style={{ minWidth: 0, padding: 0, color: tokens.colorNeutralForeground3, fontWeight: 400 }} onClick={() => setPage('structures')}>Structures</Button><ChevronRightRegular className={s.muted} />
+            <Text weight="semibold">{current.name}{page === 'design' ? ': design' : ''}</Text></> : <Text weight="semibold">{PAGE_NAME[page]}</Text>}
           <Button appearance="outline" icon={<SearchRegular />} onClick={() => setCmd(true)} style={{ marginLeft: 'auto', minWidth: 240, justifyContent: 'flex-start', color: tokens.colorNeutralForeground3, fontWeight: 400 }}>
             Search or jump to…<kbd style={{ marginLeft: 'auto', fontSize: 11, padding: '1px 6px', borderRadius: 4, border: `1px solid ${tokens.colorNeutralStroke2}` }}>Ctrl K</kbd>
           </Button>
@@ -117,7 +139,10 @@ export function FarmApp({ farm }) {
         {page === 'overview' && <Overview {...props} />}
         {page === 'log' && <DailyLog {...props} />}
         {page === 'design' && proj.structures.find((x) => x.id === designId) && <FloorPlan key={designId} st={proj.structures.find((x) => x.id === designId)}
-          onBack={() => setPage('structures')} onSave={(patch, note) => editStructure(designId, patch, note)} />}
+          onBack={() => { setOpenIdRaw(designId); setPage('structure'); }} onSave={(patch, note) => editStructure(designId, patch, note)} />}
+        {page === 'structure' && current && <StructurePage s={s} st={current} tasks={proj.tasks} fx={fx} setFx={(v) => update((p) => { p.fx = v; return p; })} edit={editStructure}
+          onBack={() => setPage('structures')} openDesign={(id) => { setDesignId(id); setPage('design'); }} showOnPlan={() => setPage('site')}
+          addTask={(id) => setTaskDlg({ structure: id })} editTask={(t) => setTaskDlg(t)} duplicate={() => duplicateStructure(current)} remove={() => removeStructure(current)} />}
         {page === 'library' && <Library {...props} />}
         {page === 'structures' && <Structures {...props} />}
         {page === 'tasks' && <Tasks {...props} />}
@@ -127,13 +152,13 @@ export function FarmApp({ farm }) {
         {page === 'data' && <Data {...props} />}
         {/* The site plan stays mounted so switching pages doesn't reload the 3D map. */}
         <SitePlan visible={page === 'site'} frame={frame} proj={proj} openStructure={(id) => setOpenId(id)} addStructure={() => setWizard(true)} openDesign={(id) => { setDesignId(id); setPage('design'); }}
+          renameStructure={(id, name, was) => editStructure(id, { name }, `Renamed on the site plan: ${was} → ${name}`)}
           placeOnMap={(x) => { queueForPlanner(farm.id, x); frame.current?.contentWindow?.postMessage({ type: 'farmivall:place-queued' }, location.origin); }} />
         </div>
       </main>
       <CommandMenu open={cmd} close={() => setCmd(false)} go={setPage} structures={proj.structures} openSt={setOpenId}
         actions={[['Add structure', () => setWizard(true), 'C'], ['Add task', () => setTaskDlg({}), 'T'], ['Add daily log entry', () => { setPage('log'); setLogDlg(true); }, 'L']]} />
       <StructureWizard open={wizard} onClose={() => setWizard(false)} onCreate={addStructure} structures={proj.structures} onOpenExisting={(id) => { setOpenId(id); }} />
-      <StructureDrawer st={proj.structures.find((x) => x.id === openId)} onClose={() => setOpenId(null)} edit={editStructure} fx={proj.fx || { rate: 61.83, asOf: '2026-07-24', source: 'reference' }} setFx={(fx) => update((p) => { p.fx = fx; return p; })} tasks={proj.tasks} showOnPlan={() => { setOpenId(null); setPage('site'); }} design={(id) => { setOpenId(null); setDesignId(id); setPage('design'); }} />
       <TaskDialog dlg={taskDlg} close={() => setTaskDlg(null)} structures={proj.structures} save={(t) => update((p) => {
         const i = p.tasks.findIndex((x) => x.id === t.id); if (i >= 0) p.tasks[i] = t; else p.tasks.push(t); return p;
       })} />
@@ -209,110 +234,58 @@ function Overview({ s, farm, proj, setPage, open, add, setTaskDlg }) {
 
 function Structures({ s, proj, open, add }) {
   const [filter, setFilter] = useState('All');
-  const rows = proj.structures.filter((x) => filter === 'All' || x.status === filter);
+  const [q, setQ] = useState('');
+  const [group, setGroup] = useState('Phase');
+  const [sort, setSort] = useState('Start date');
+  const fx = proj.fx?.rate || 61.83;
+  const keyOf = { Phase: (x) => x.phase, Type: (x) => x.typeLabel, Status: (x) => x.status }[group];
+  const order = { Phase: PHASES, Status: STATUSES }[group];
+  const cmp = { 'Start date': (a, b) => (a.start || '9').localeCompare(b.start || '9'), Name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), Cost: (a, b) => (b.cost || 0) - (a.cost || 0), Progress: (a, b) => stagesOf(b).pct - stagesOf(a).pct }[sort];
+  const rows = proj.structures.filter((x) => (filter === 'All' || x.status === filter) && `${x.name} ${x.typeLabel} ${x.capacity || ''}`.toLowerCase().includes(q.trim().toLowerCase())).sort(cmp);
+  const groups = [...new Set(rows.map(keyOf))].sort((a, b) => (order ? order.indexOf(a) - order.indexOf(b) : a.localeCompare(b)));
+  const sum = (list) => list.reduce((t, x) => t + (x.cost || 0), 0), unpriced = (list) => list.filter((x) => x.cost == null).length;
+  const cash = (n) => `${money(n)} · $${Math.round(n / fx).toLocaleString()}`;
+  const pick = (label, val, set, opts) => <Dropdown aria-label={label} value={`${label}: ${val}`} selectedOptions={[val]} onOptionSelect={(_, v) => set(v.optionValue)} style={{ minWidth: 0 }}>{opts.map((x) => <Option key={x} value={x}>{x}</Option>)}</Dropdown>;
   return (
     <div className={s.page}>
-      <Header s={s} title="Structures" sub="Everything being built, with what it's made of and its history.">
-        <Dropdown aria-label="Filter by status" value={filter} selectedOptions={[filter]} onOptionSelect={(_, v) => setFilter(v.optionValue)} style={{ minWidth: 150 }}>
-          {['All', ...STATUSES].map((x) => <Option key={x}>{x}</Option>)}
-        </Dropdown>
+      <Header s={s} title="Structures" sub="Everything being built on the farm, from plan to finished.">
+        <Button appearance="primary" icon={<AddRegular />} onClick={add}>Add structure</Button>
       </Header>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <Input contentBefore={<SearchRegular />} placeholder="Search structures" value={q} onChange={(_, v) => setQ(v.value)} style={{ flex: '1 1 220px', maxWidth: 320 }} aria-label="Search structures" />
+        {pick('Status', filter, setFilter, ['All', ...STATUSES])}{pick('Group by', group, setGroup, ['Phase', 'Type', 'Status'])}{pick('Sort by', sort, setSort, ['Start date', 'Name', 'Cost', 'Progress'])}
+      </div>
       <div className={s.panel} style={{ padding: 0, overflowX: 'auto' }}>
-        <Table aria-label="Structures" style={{ minWidth: 900 }}>
+        <Table aria-label="Structures" style={{ minWidth: 860 }}>
           <TableHeader><TableRow>
-            <TableHeaderCell>Name</TableHeaderCell><TableHeaderCell>Type</TableHeaderCell><TableHeaderCell>Made of</TableHeaderCell><TableHeaderCell>Size</TableHeaderCell>
-            <TableHeaderCell>Phase</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>Start</TableHeaderCell><TableHeaderCell style={{ textAlign: 'right' }}>Cost</TableHeaderCell><TableHeaderCell style={{ width: 36 }} />
+            <TableHeaderCell style={{ width: 330 }}>Structure</TableHeaderCell><TableHeaderCell>Size</TableHeaderCell><TableHeaderCell style={{ width: 190 }}>Progress</TableHeaderCell>
+            <TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>Start</TableHeaderCell><TableHeaderCell style={{ textAlign: 'right' }}>Cost</TableHeaderCell><TableHeaderCell style={{ width: 36 }} />
           </TableRow></TableHeader>
           <TableBody>
-            {PHASES.flatMap((ph) => { const g = rows.filter((x) => x.phase === ph); if (!g.length) return [];
-              return [<TableRow key={ph} style={{ background: tokens.colorNeutralBackground3 }}><TableCell colSpan={9}><Text weight="semibold">{ph}</Text> <Text size={200} className={s.muted}>{g.length}</Text></TableCell></TableRow>,
-              ...g.map((x) => (
+            {groups.flatMap((g) => { const list = rows.filter((x) => keyOf(x) === g);
+              return [<TableRow key={g} style={{ background: tokens.colorNeutralBackground3 }}>
+                <TableCell colSpan={5}><Text weight="semibold">{g}</Text> <Text size={200} className={s.muted}>{list.length}</Text></TableCell>
+                <TableCell colSpan={2} style={{ textAlign: 'right' }}><Text size={200} className={s.muted}>{sum(list) ? cash(sum(list)) : 'No estimates yet'}{sum(list) && unpriced(list) ? ` · ${unpriced(list)} not estimated` : ''}</Text></TableCell>
+              </TableRow>,
+              ...list.map((x) => { const p = stagesOf(x); return (
               <TableRow key={x.id} className={s.row} tabIndex={0} onClick={() => open(x.id)} onKeyDown={(e) => e.key === 'Enter' && open(x.id)}>
-                <TableCell><Text weight="semibold">{x.name}</Text></TableCell>
-                <TableCell>{x.typeLabel}</TableCell>
-                <TableCell><Text size={200}>{[x.mat.frame, x.mat.roof].filter((m) => m && m !== 'None').join(', ') || '—'}</Text></TableCell>
-                <TableCell><Text size={200}>{x.dims.length} × {x.dims.width} m</Text></TableCell>
-                <TableCell>{x.phase}</TableCell>
+                <TableCell><div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 0' }}><Thumb st={x} w={72} h={50} />
+                  <div style={{ minWidth: 0 }}><Text weight="semibold" block>{x.name}</Text><Text size={200} className={s.muted} block>{x.typeLabel}{x.capacity ? ` · ${x.capacity}` : ''}</Text></div></div></TableCell>
+                <TableCell><Text size={300}>{x.dims.length} × {x.dims.width} m</Text></TableCell>
+                <TableCell><div style={{ display: 'grid', gap: 4 }}><ProgressBar value={p.pct / 100} aria-label={`${p.pct}% complete`} />
+                  <Text size={200} className={s.muted}>{x.status === 'On hold' ? 'On hold' : p.next ? `Next: ${p.next.label.toLowerCase()}` : 'Built'}</Text></div></TableCell>
                 <TableCell><Badge appearance="tint" color={STATUS_COLOR[x.status]}>{x.status}</Badge></TableCell>
                 <TableCell>{dfmt(x.start)}</TableCell>
-                <TableCell style={{ textAlign: 'right' }}>{money(x.cost)}</TableCell>
+                <TableCell style={{ textAlign: 'right' }}>{x.cost != null ? money(x.cost) : <Text size={200} className={s.muted}>No estimate</Text>}</TableCell>
                 <TableCell><ChevronRightRegular /></TableCell>
-              </TableRow>
-            ))]; })}
+              </TableRow>); })]; })}
+            {rows.length > 0 && <TableRow><TableCell colSpan={5}><Text weight="semibold">Total</Text> <Text size={200} className={s.muted}>{rows.length} structures</Text></TableCell>
+              <TableCell colSpan={2} style={{ textAlign: 'right' }}><Text weight="semibold">{cash(sum(rows))}</Text>{unpriced(rows) ? <Text size={200} className={s.muted} block>{unpriced(rows)} not estimated</Text> : null}</TableCell></TableRow>}
           </TableBody>
         </Table>
-        {!rows.length && <Text block style={{ padding: 20 }} className={s.muted}>No structures with this status.</Text>}
+        {!rows.length && <div style={{ padding: 28, textAlign: 'center' }}><Text block className={s.muted}>{proj.structures.length ? 'Nothing matches that search or filter.' : 'No structures yet. Add the first building, tank or road.'}</Text></div>}
       </div>
     </div>
-  );
-}
-
-function StructureDrawer({ st, onClose, edit, tasks, showOnPlan, design, fx, setFx }) {
-  const [cost, setCost] = useState('');
-  const [note, setNote] = useState('');
-  useEffect(() => { setCost(st?.cost ?? ''); setNote(''); }, [st?.id]);
-  if (!st) return <Drawer open={false} />;
-  const sel = (label, key, opts, val, set) => (
-    <Field label={label}><Dropdown value={val} selectedOptions={[val]} onOptionSelect={(_, v) => v.optionValue !== val && set(v.optionValue)}>{opts.map((o) => <Option key={o}>{o}</Option>)}</Dropdown></Field>
-  );
-  const linked = tasks.filter((t) => t.structure === st.id);
-  return (
-    <Drawer type="overlay" position="end" size="large" open onOpenChange={(_, v) => !v.open && onClose()} style={{ maxWidth: '100vw' }}>
-      <DrawerHeader><DrawerHeaderTitle action={<Button appearance="subtle" aria-label="Close" icon={<DismissRegular />} onClick={onClose} />}>{st.name}</DrawerHeaderTitle>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Text style={{ color: tokens.colorNeutralForeground3 }}>{st.typeLabel}{st.capacity ? ` · ${st.capacity}` : ''}</Text>
-          <Badge appearance="tint" color={STATUS_COLOR[st.status]}>{st.status}</Badge>
-          <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{st.phase} · starts {dfmt(st.start)} · {money(st.cost)}</Text>
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-          {!['roadPath', 'fencePath', 'solarRow', 'lagoon', 'waterTank'].includes(library().find((t) => t.key === st.type)?.planner) &&
-            <Button appearance="primary" icon={<EditRegular />} onClick={() => design(st.id)}>Open design: 2D and 3D</Button>}
-          <Button icon={<MapRegular />} onClick={showOnPlan}>Show on site plan</Button>
-        </div></DrawerHeader>
-      <DrawerBody>
-        <Accordion multiple collapsible defaultOpenItems={['build']}>
-          <AccordionItem value="overview"><AccordionHeader expandIconPosition="end">Overview</AccordionHeader>
-            <AccordionPanel style={{ paddingBottom: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                {sel('Status', 'status', STATUSES, st.status, (v) => edit(st.id, { status: v }, `Status: ${st.status} → ${v}`))}
-                {sel('Phase', 'phase', PHASES, st.phase, (v) => edit(st.id, { phase: v }, `Phase: ${st.phase} → ${v}`))}
-                <Field label="Cost (₱)" style={{ gridColumn: '1 / -1' }}>
-                  <Input type="number" min="0" value={cost} onChange={(_, v) => setCost(v.value)}
-                    onBlur={() => { const n = cost === '' ? null : +cost; if (n !== st.cost) edit(st.id, { cost: n }, n == null ? 'Cost cleared' : `Cost set to ${money(n)}`); }} />
-                </Field>
-              </div>
-              <Text block style={{ marginTop: 12 }}>{size(st.dims)}{st.dims.length && st.dims.width ? ` · ${(st.dims.length * st.dims.width).toLocaleString()} m² footprint` : ''}</Text>
-              <Text block style={{ marginTop: 4 }}>Starts {dfmt(st.start)}, about {st.days} days to build</Text>
-              {st.design?.rooms?.length > 0 && <Text block style={{ marginTop: 4 }}>Floor plan: {st.design.rooms.length} rooms ({st.design.rooms.map((r) => r.name).join(', ')})</Text>}
-              {linked.length > 0 && <><Text weight="semibold" block style={{ margin: '16px 0 6px' }}>Tasks</Text>
-                {linked.map((t) => <Text key={t.id} block size={300}>{t.col === 'Done' ? '✓ ' : '• '}{t.title} · {t.col}</Text>)}</>}
-            </AccordionPanel></AccordionItem>
-          <AccordionItem value="build"><AccordionHeader expandIconPosition="end">Build sheet: crew and materials</AccordionHeader>
-            <AccordionPanel style={{ paddingBottom: 14 }}><BuildSheet key={st.id} st={st} edit={edit} fx={fx} setFx={setFx} /></AccordionPanel></AccordionItem>
-          <AccordionItem value="made"><AccordionHeader expandIconPosition="end">Made of</AccordionHeader>
-            <AccordionPanel style={{ paddingBottom: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                {Object.keys(MATERIALS).map((k) => sel(k[0].toUpperCase() + k.slice(1), k, MATERIALS[k], st.mat[k], (v) => edit(st.id, { mat: { ...st.mat, [k]: v } }, `${k[0].toUpperCase() + k.slice(1)}: ${st.mat[k]} → ${v}`)))}
-              </div>
-            </AccordionPanel></AccordionItem>
-          <AccordionItem value="history"><AccordionHeader expandIconPosition="end" icon={<HistoryRegular />}>History ({st.history.length})</AccordionHeader>
-            <AccordionPanel style={{ paddingBottom: 14 }}>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-                <Textarea value={note} onChange={(_, v) => setNote(v.value)} placeholder="Add a note, e.g. delivery received" style={{ flex: 1 }} resize="vertical" />
-                <Button disabled={!note.trim()} onClick={() => { edit(st.id, {}, `Note: ${note.trim()}`); setNote(''); }}>Add</Button>
-              </div>
-              <ol style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-                {[...st.history].reverse().map((h, i) => (
-                  <li key={i} style={{ display: 'grid', gridTemplateColumns: '12px 1fr', gap: 10, padding: '7px 0' }}>
-                    <span style={{ width: 8, height: 8, borderRadius: 8, marginTop: 6, background: i ? tokens.colorNeutralStroke1 : MANGO }} />
-                    <span><Text block size={300}>{h.text}</Text><Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</Text></span>
-                  </li>
-                ))}
-              </ol>
-            </AccordionPanel></AccordionItem>
-        </Accordion>
-      </DrawerBody>
-    </Drawer>
   );
 }
 

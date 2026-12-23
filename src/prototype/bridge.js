@@ -29,7 +29,7 @@ export function startBridge({ editor, world, view, focusItem, clickEl, layers, m
       case 'hello': dispatchEvent(new Event('resize')); break;
       case 'select': { const i = world.items.get(d.id); if (i) { editor.select([i]); if (d.focus) focusItem(i); } break; }
       case 'deselect': editor.select([]); break;
-      case 'designs': if (syncDesigns?.()) editor.select(editor.items); break;
+      case 'designs': if (syncDesigns?.()) editor.select(editor.items.filter((i) => world.items.has(i.id))); break;
       case 'view': view(d.name); break;
       case 'layer': clickEl(d.id); break;
       case 'measure': clickEl('tMeasure'); break;

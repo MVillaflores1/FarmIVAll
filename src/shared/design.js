@@ -221,5 +221,7 @@ const norm = (s) => String(s || '').trim().toLowerCase();
 export function structureOf(item, structures) {
   if (item.structureId) { const s = structures.find((x) => x.id === item.structureId); if (s) return s; }
   const n = norm(item.name); if (!n) return null;
-  return structures.find((x) => norm(x.name) === n || norm(x.name) === ALIAS[n]) || null;
+  // Starting-layout items carry no id: match the structure's name, or its id (the name it was created with) once it has been renamed.
+  const slug = (v) => String(v || '').replace(/\W+/g, '-').toLowerCase();
+  return structures.find((x) => norm(x.name) === n || norm(x.name) === ALIAS[n]) || structures.find((x) => x.id === slug(n) || x.id === slug(ALIAS[n])) || null;
 }

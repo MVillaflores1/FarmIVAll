@@ -18,7 +18,7 @@ const DIM_LABEL = { w: 'Length (m)', d: 'Width (m)', h: 'Height (m)', length: 'L
 const VIEWS = [['farm', 'Whole farm, 3D'], ['top', 'Top-down plan']];
 const LAYERS = [['tSat', 'Satellite photo'], ['tZones', 'Zones and labels'], ['tTerrain', 'Terrain relief'], ['tContours', 'Contour lines']];
 
-export function SitePlan({ visible, frame, proj, openStructure, addStructure, openDesign, placeOnMap }) {
+export function SitePlan({ visible, frame, proj, openStructure, addStructure, openDesign, placeOnMap, renameStructure }) {
   const [st, setSt] = useState({ items: [], selection: [], layers: {}, colors: { walls: [], roofs: [] } });
   const [q, setQ] = useState('');
   const [viewName, setViewName] = useState('farm');
@@ -124,13 +124,13 @@ export function SitePlan({ visible, frame, proj, openStructure, addStructure, op
           </div>}
         </div>
 
-        {sel && <Inspector key={sel.id} i={sel} cmd={cmd} colors={st.colors} linked={linked} openStructure={openStructure} openDesign={openDesign} pane={pane} />}
+        {sel && <Inspector key={sel.id} i={sel} cmd={cmd} colors={st.colors} linked={linked} openStructure={openStructure} openDesign={openDesign} renameStructure={renameStructure} pane={pane} />}
       </div>
     </div>
   );
 }
 
-function Inspector({ i, cmd, colors, linked, openStructure, openDesign, pane }) {
+function Inspector({ i, cmd, colors, linked, openStructure, openDesign, renameStructure, pane }) {
   const [name, setName] = useState(i.name);
   const [notes, setNotes] = useState(i.notes);
   useEffect(() => { setName(i.name); setNotes(i.notes); }, [i.name, i.notes]);
@@ -164,7 +164,7 @@ function Inspector({ i, cmd, colors, linked, openStructure, openDesign, pane }) 
       <Accordion multiple collapsible defaultOpenItems={['details', 'design']}>
         <AccordionItem value="details"><AccordionHeader expandIconPosition="end">Details</AccordionHeader>
           <AccordionPanel style={{ display: 'grid', gap: 10, paddingBottom: 12 }}>
-            <Field label="Name"><Input value={name} onChange={(_, d) => setName(d.value)} onBlur={() => name.trim() && name !== i.name && cmd('set', { key: 'name', value: name.trim() })} /></Field>
+            <Field label="Name"><Input value={name} onChange={(_, d) => setName(d.value)} onBlur={() => { if (!name.trim() || name === i.name) return; cmd('set', { key: 'name', value: name.trim() }); if (linked) renameStructure(linked.id, name.trim(), linked.name); }} /></Field>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <Field label="Status"><Dropdown value={(STATUS.find((s) => s[0] === (i.status || 'planned')) || STATUS[2])[1]} selectedOptions={[i.status || 'planned']} onOptionSelect={(_, d) => cmd('set', { key: 'status', value: d.optionValue })} style={{ minWidth: 0 }}>
                 {STATUS.map(([k, l]) => <Option key={k} value={k}>{l}</Option>)}</Dropdown></Field>

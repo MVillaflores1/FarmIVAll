@@ -541,7 +541,8 @@ setTimeout(placeQueued, 800);
 if (EMBED) setTimeout(() => {   // after the whole module has run
   setMode(true);
   const pressed = (id) => document.getElementById(id)?.getAttribute('aria-pressed') === 'true';
-  const syncDesigns = startDesigns(world);   // buildings are drawn from their Structures design
+  const syncDesigns = startDesigns(world, { onChange: () => editor.touch() });
+  setTimeout(syncDesigns, 900);   // buildings are drawn from their Structures design
   bridgeSend = startBridge({
     editor, world, view, focusItem, syncDesigns, clickEl: (id) => document.getElementById(id)?.click(),
     layers: () => ({ tSat: pressed('tSat'), tZones: pressed('tZones'), tTags: pressed('tTags'), tTerrain: pressed('tTerrain'), tContours: pressed('tContours') }),

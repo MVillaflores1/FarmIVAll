@@ -113,6 +113,11 @@ export function queueForPlanner(farmId, s) {
   const q = read(pendingKey(farmId), []); q.push(item); write(pendingKey(farmId), q);
   return item;
 }
+// Structures that are drawn as a building (design tool, picture, drawn on the site plan from their design).
+export const designable = (st) => !['roadPath', 'fencePath', 'solarRow', 'lagoon', 'waterTank', 'corral'].includes(library().find((t) => t.key === st.type)?.planner);
+// Structures removed in the workspace wait here until the site plan takes them off the map.
+export const removedKey = (farmId) => `PROTOTYPE-farmivall-removed-${farmId}`;
+export function queueRemoval(farmId, st) { const q = read(removedKey(farmId), []); q.push({ id: st.id, name: st.name }); write(removedKey(farmId), q); }
 export const money = (n) => (n == null || n === '' ? '—' : `₱${Math.round(+n).toLocaleString()}`);
 export const size = (d) => [d.length && `${d.length} m`, d.width && `${d.width} m`, d.height && `${d.height} m high`].filter(Boolean).join(' × ').replace(' × ' + `${d.height} m high`, `, ${d.height} m high`);
 
