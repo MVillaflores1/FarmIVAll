@@ -17,8 +17,14 @@ export function planBroiler({ L, W, heads, young }) {
     feedLines: Math.max(1, Math.ceil(pans / perLine)),
     drinkLines: Math.max(reach, Math.ceil(waterM / run)),
     lightGap: 3, fans: Math.max(2, Math.round(W / 3)),
+    perBird: young ? 0.0625 : 0.125,                                // Table 1: floor space per bird
+    bedW: 1.25, beds: bedRows(W, 1.25),
   };
 }
+
+// Raised beds run the length of the house with a walkway on each side. The most rows that still leave 1 m aisles (PAES 402 Sec. 8.3).
+export const bedRows = (W, bedW) => Math.max(0, Math.floor((W - 1) / (bedW + 1)));
+export const bedAisle = (W, bedW, rows) => (rows > 0 ? +((W - rows * bedW) / (rows + 1)).toFixed(2) : 0);
 
 // Places the equipment. `o` holds the user's choices: { feedLines, drinkLines, lightGap, fans, inlets, services }.
 export function layoutBroiler({ L, W }, o) {
@@ -27,8 +33,17 @@ export function layoutBroiler({ L, W }, o) {
   // Feeder and drinker lines share the width evenly, alternating so water is never far from feed.
   const kinds = []; let f = o.feedLines, d = o.drinkLines;
   for (let i = 0; i < n; i++) { const wantD = d > 0 && (f === 0 || d / (f + d) >= 0.5 && i % 2 === 0 || f < d); if (wantD) { kinds.push('drinkLine'); d--; } else { kinds.push('feedLine'); f--; } }
-  const ys = kinds.map((_, i) => +((W * (i + 1)) / (n + 1)).toFixed(2));
-  kinds.forEach((key, i) => it({ key, pts: [[x0, ys[i]], [x1, ys[i]]] }));
+  let ys = kinds.map((_, i) => +((W * (i + 1)) / (n + 1)).toFixed(2)), lift = 0;
+  // Raised beds: one long bed per row, evenly spaced across the house. Feeder and drinker lines then run along the beds.
+  const rows = Math.max(0, o.beds || 0), bw = o.bedW || 1.25, bh = o.bedH || 0.75;
+  if (rows > 0) {
+    const gap = (W - rows * bw) / (rows + 1), cy = Array.from({ length: rows }, (_, r) => gap + bw / 2 + r * (gap + bw));
+    cy.forEach((y) => it({ key: 'raisedBedLong', name: 'Raised bed for broilers', x: +((x0 + x1) / 2).toFixed(2), y: +y.toFixed(2), rot: 0, w: +(x1 - x0).toFixed(2), d: bw, h: bh }));
+    const onBed = Array.from({ length: rows }, () => []); kinds.forEach((_, i) => onBed[i % rows].push(i));
+    onBed.forEach((list, r) => list.forEach((i, j) => { ys[i] = +(cy[r] - bw / 2 + (bw * (j + 1)) / (list.length + 1)).toFixed(2); }));
+    lift = bh - 0.3;   // the deck sits 0.3 m below the top of the guard rail
+  }
+  kinds.forEach((key, i) => it({ key, pts: [[x0, ys[i]], [x1, ys[i]]], ...(lift ? { z: +(lift + (key === 'drinkLine' ? 0.35 : 0.3)).toFixed(2) } : {}) }));
   // Lights on an even grid under the ceiling.
   if (o.lightGap > 0) {
     const nx = Math.max(1, Math.round(L / o.lightGap)), ny = Math.max(1, Math.round(W / o.lightGap));
@@ -40,7 +55,7 @@ export function layoutBroiler({ L, W }, o) {
   // Services by the entrance end: panel, light switch and dimmer, and the water header feeding the drinker lines.
   if (o.services) {
     it({ key: 'panel', x: 0.6, y: 0, rot: 0 }); it({ key: 'switch', x: 1.3, y: 0, rot: 0 }); it({ key: 'dimmer', x: 1.6, y: 0, rot: 0 });
-    const dy = ys.filter((_, i) => kinds[i] === 'drinkLine');
+    const dy = ys.filter((_, i) => kinds[i] === 'drinkLine').sort((a, b) => a - b);
     if (dy.length) {
       it({ key: 'pipe1', pts: [[0.5, 0.2], [0.5, dy[dy.length - 1]]] });
       dy.forEach((y) => it({ key: 'pipeHalf', pts: [[0.5, y], [x0, y]] }));

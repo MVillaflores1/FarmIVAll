@@ -14,7 +14,7 @@ import {
 } from '@fluentui/react-icons';
 import { MANGO } from './theme.js';
 import { MATERIALS } from './project.js';
-import { planBroiler, layoutBroiler } from '../shared/autoEquip.js';
+import { planBroiler, layoutBroiler, bedAisle } from '../shared/autoEquip.js';
 import { CATALOG, SYSTEMS, defOf, colorOf, isLine, sized, lineLen, newId, equipTotals, storedProducts } from '../shared/equipment.js';
 import { ROOMS, T, DOOR_H, SILL, WIN_H, oH, oSill, outdoor, roomSides, absOpening, wallKey, wv, wallKind, wallHt, wallTh, ROOF0, FLOOR0, onSide, buildDesignModel, resolveDesign, autoOpenings } from '../shared/design.js';
 export { ROOMS, absOpening, wallKind, autoOpenings };
@@ -706,7 +706,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
 function AutoEquipDialog({ L, W, st, has, close, apply }) {
   const heads = +st.spec?.heads || +String(st.capacity || '').replace(/[^0-9]/g, '') || 2000, young = /^Up to/.test(st.spec?.stage || '');
   const plan = useMemo(() => planBroiler({ L, W, heads, young }), [L, W, heads, young]);
-  const [o, setO] = useState({ feedLines: plan.feedLines, drinkLines: plan.drinkLines, lightGap: plan.lightGap, fans: plan.fans, inlets: true, services: true });
+  const [o, setO] = useState({ feedLines: plan.feedLines, drinkLines: plan.drinkLines, lightGap: plan.lightGap, fans: plan.fans, inlets: true, services: true, beds: /on the ground/i.test(st.spec?.style || '') ? 0 : plan.beds, bedW: plan.bedW, bedH: 0.75 });
   const num = (k, min, max, step = 1) => <SpinButton value={o[k]} min={min} max={max} step={step} onChange={(_, d) => { const v = +(d.value ?? d.displayValue); if (Number.isFinite(v)) setO({ ...o, [k]: Math.min(max, Math.max(min, v)) }); }} style={{ width: 110 }} />;
   const pans = o.feedLines * plan.perLine, water = +(o.drinkLines * plan.run).toFixed(1), lights = o.lightGap > 0 ? Math.max(1, Math.round(L / o.lightGap)) * Math.max(1, Math.round(W / o.lightGap)) : 0;
   const ok = (good) => <Text size={200} style={{ color: good ? tokens.colorPaletteGreenForeground1 : tokens.colorPaletteDarkOrangeForeground1 }}>{good ? 'Meets the minimum' : 'Below the minimum'}</Text>;
@@ -721,6 +721,11 @@ function AutoEquipDialog({ L, W, st, has, close, apply }) {
         <DialogTitle>Lay out equipment for {heads.toLocaleString()} birds</DialogTitle>
         <DialogContent>
           <Text block size={300} style={{ marginBottom: 6 }}>A first layout for a {L} × {W} m house{young ? ', birds up to 4 weeks' : ''}. Adjust the numbers, then place it. Everything stays editable afterwards.</Text>
+          {(() => { const aisle = bedAisle(W, o.bedW, o.beds), area = +(o.beds * o.bedW * plan.run).toFixed(1), fit = Math.floor(area / plan.perBird), need = +(heads * plan.perBird).toFixed(1); return <>
+            {row('Raised bed rows', num('beds', 0, Math.max(0, Math.floor(W / o.bedW))), o.beds ? `${o.beds} beds, each ${plan.run} m long, with ${aisle} m walkways. Bed floor ${area} m², room for ${fit.toLocaleString()} birds. The standard asks for ${need} m² for this flock (${plan.perBird * 100} m² per 100 birds) and walkways of at least 1 m.` : 'No raised beds: birds are on the house floor.',
+              o.beds ? <Text size={200} style={{ color: area >= need && aisle >= 1 ? tokens.colorPaletteGreenForeground1 : tokens.colorPaletteDarkOrangeForeground1 }}>{area < need ? `Below the minimum: short by ${(need - area).toFixed(1)} m²` : aisle < 1 ? 'Walkways are under 1 m' : 'Meets the minimum'}</Text> : null)}
+            {o.beds > 0 && row('Bed width (m)', num('bedW', 0.6, 3, 0.05), 'Feeder and drinker lines are placed along the beds.')}
+          </>; })()}
           {row('Feeder lines', num('feedLines', 0, 12), `${pans} pans at one every 0.75 m. The standard asks for ${plan.pans} (${young ? 4 : 5} round feeders per 100 birds).`, ok(pans >= plan.pans))}
           {row('Drinker lines', num('drinkLines', 0, 12), `${water} m of drinker line. The standard asks for ${plan.waterM} m (${young ? 2.5 : 4} m per 100 birds) and no bird more than 3 m from water.`, ok(water >= plan.waterM && o.drinkLines >= Math.ceil(W / 6)))}
           {row('Light spacing (m)', num('lightGap', 0, 10, 0.5), `${lights} lights on an even grid. The standard asks for 200 lux at floor level; the spacing that gives it depends on your lamp, so this is a starting point.`)}
