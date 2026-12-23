@@ -57,7 +57,7 @@ export function SitePlan({ visible, frame, proj, openStructure, addStructure }) 
         <ToolbarDivider />
         <Tooltip content="Undo (Ctrl+Z)" relationship="label"><ToolbarButton icon={<ArrowUndoRegular />} disabled={!st.canUndo} onClick={() => cmd('undo')} /></Tooltip>
         <Tooltip content="Redo (Ctrl+Shift+Z)" relationship="label"><ToolbarButton icon={<ArrowRedoRegular />} disabled={!st.canRedo} onClick={() => cmd('redo')} /></Tooltip>
-        <Text size={200} style={{ marginLeft: 'auto', color: tokens.colorNeutralForeground3 }}>{st.items.length} items · {st.trees?.toLocaleString() || 0} trees · saved in this browser</Text>
+        <Text size={200} style={{ marginLeft: 'auto', color: tokens.colorNeutralForeground3 }}>{st.items.length} items · {st.trees?.toLocaleString() || 0} trees · kept in this browser; Save puts it in a file</Text>
       </Toolbar>
 
       <div style={{ display: 'grid', gridTemplateColumns: `264px minmax(0, 1fr) ${sel ? 320 : 0}px`, minHeight: 0 }}>

@@ -14,6 +14,7 @@ import { StructureWizard } from './StructureWizard.jsx';
 import { FloorPlan } from './FloorPlan.jsx';
 import { SitePlan } from './SitePlan.jsx';
 import { BuildSheet } from './BuildSheet.jsx';
+import { SaveFarm } from './SaveFarm.jsx';
 import { ringArea, fmtArea } from './data.js';
 import { PHASES, STATUSES, STATUS_COLOR, TASK_COLS, MATERIALS, library, loadProject, saveProject, queueForPlanner, money, size } from './project.js';
 import { MANGO } from './theme.js';
@@ -109,7 +110,8 @@ export function FarmApp({ farm }) {
           <Button appearance="outline" icon={<SearchRegular />} onClick={() => setCmd(true)} style={{ marginLeft: 'auto', minWidth: 240, justifyContent: 'flex-start', color: tokens.colorNeutralForeground3, fontWeight: 400 }}>
             Search or jump to…<kbd style={{ marginLeft: 'auto', fontSize: 11, padding: '1px 6px', borderRadius: 4, border: `1px solid ${tokens.colorNeutralStroke2}` }}>Ctrl K</kbd>
           </Button>
-          <Tooltip content="Add structure (C)" relationship="label"><Button appearance="primary" icon={<AddRegular />} onClick={() => setWizard(true)}>Add structure</Button></Tooltip>
+          <SaveFarm farm={farm} />
+          <Tooltip content="Add structure (C)" relationship="label"><Button appearance="outline" icon={<AddRegular />} onClick={() => setWizard(true)}>Add structure</Button></Tooltip>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: page === 'site' || page === 'design' ? 'hidden' : 'auto' }}>
         {page === 'overview' && <Overview {...props} />}
@@ -477,7 +479,7 @@ function Data({ s, proj, farm }) {
   const lib = library();
   const rows = [
     ['Farm boundary', 'Traced from the satellite photo; replace with a survey or Google Earth file', 'Site plan', `${fmtArea(ringArea(farm.ring))}`],
-    ['Site layout', 'Every item on the 3D site plan', 'Site plan', 'Saved with the planner'],
+    ['Site layout', 'Every item on the 3D site plan', 'Site plan', 'Included in the farm file'],
     ['Structures and history', 'What is being built, materials, size, status, cost and every change', 'This workspace', `${proj.structures.length} structures, ${proj.structures.reduce((a, x) => a + x.history.length, 0)} history entries`],
     ['Structure library', 'Reusable structure types, including ones you created', 'This workspace', `${lib.length} types (${lib.filter((t) => t.custom).length} yours)`],
     ['Tasks', 'Construction tasks, who and when', 'This workspace', `${proj.tasks.length} tasks`],
@@ -493,7 +495,7 @@ function Data({ s, proj, farm }) {
           <TableBody>{rows.map((r) => <TableRow key={r[0]}>{r.map((c, i) => <TableCell key={i}>{i ? <Text size={i === 1 ? 300 : 300}>{c}</Text> : <Text weight="semibold">{c}</Text>}</TableCell>)}</TableRow>)}</TableBody>
         </Table>
       </div>
-      <Text block size={200} className={s.muted} style={{ marginTop: 12 }}>Prototype: everything here is kept in this browser. The full version stores it in Azure, shared with your team.</Text>
+      <Text block size={200} className={s.muted} style={{ marginTop: 12 }}>Prototype: changes are kept in this browser as you work. Save, at the top of the page, puts the whole farm in one file you can open on any computer. The full version stores it in Azure, shared with your team.</Text>
     </div>
   );
 }
