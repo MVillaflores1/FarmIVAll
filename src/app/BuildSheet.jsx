@@ -5,6 +5,7 @@ import { Button, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Text
 import { AddRegular, DeleteRegular, PeopleRegular, BoxRegular, PlayRegular, SaveRegular } from '@fluentui/react-icons';
 import { quantities } from './FloorPlan.jsx';
 import { resolveDesign } from '../shared/design.js';
+import { equipTotals } from '../shared/equipment.js';
 import { designable } from './project.js';
 
 // Materials you have used before, with the unit and the last price you entered, so the next build sheet starts filled in.
@@ -35,6 +36,7 @@ export function takeoff(st) {
   const doors = d.openings.filter((x) => x.type === 'door').length, wins = d.openings.filter((x) => x.type === 'window').length;
   if (doors) out.push(['Doors', 'pcs', doors, 'as drawn']);
   if (wins) out.push(['Windows', 'pcs', wins, 'as drawn']);
+  equipTotals(d.equipment).rows.forEach((r) => out.push([r.name, r.unit, r.qty, `${r.sys.toLowerCase()}, as placed in the design`]));
   return out;
 }
 

@@ -1,6 +1,7 @@
 // One building model for the whole app: the design tool's 3D view and the site plan both draw a structure from here,
 // so a building looks the same wherever it appears. Plain JS (no React) so the map can use it too.
 import * as THREE from 'three';
+import { drawEquipment } from './equipment.js';
 
 // Room kinds, their plan colours, and the National Building Code (PD 1096, Sec. 806) minimums where they apply.
 export const ROOMS = {
@@ -44,7 +45,7 @@ export function wallTextures() {
 
 // Builds the model into group `g`, centred on the origin with the floor top at y = 0 and length along X.
 // `sel` highlights a selection and `snap` draws the snap grid (design tool only); `clip` holds section-cut planes.
-export function buildDesignModel(g, { rooms, abs, L, W, H, roof, walls, defWall, roofP, floorP, sel = null, snap = null, clip = [] }) {
+export function buildDesignModel(g, { rooms, abs, L, W, H, roof, walls, defWall, roofP, floorP, sel = null, snap = null, clip = [], equipment = [] }) {
     const M = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, clippingPlanes: clip, ...extra });
     const wallM = M(0xf4f2ec), lineM = new THREE.LineBasicMaterial({ color: 0x2b3a33, clippingPlanes: clip }), glassM = M(0x9cc7e6, { transparent: true, opacity: 0.45 });
     const curtainM = M(0x7fb2de, { transparent: true, opacity: 0.4, side: THREE.DoubleSide }), pickLine = new THREE.LineBasicMaterial({ color: 0xe8a317, clippingPlanes: clip });
@@ -121,6 +122,7 @@ export function buildDesignModel(g, { rooms, abs, L, W, H, roof, walls, defWall,
         piece(at, s.b, 0, wH, at === s.a, true);
       });
     });
+    if (equipment.length) drawEquipment(g, equipment, { L, W, H, clip, selId: sel?.t === 'equip' ? sel.id : null });
     if (roof !== 'None') {
       const o = roofP.over, tan = Math.tan((roofP.pitch * Math.PI) / 180), sh = new THREE.Shape();
       if (roof === 'Gable') { sh.moveTo(-W / 2 - o, H); sh.lineTo(W / 2 + o, H); sh.lineTo(0, H + (W / 2 + o) * tan); }
@@ -202,7 +204,7 @@ export function resolveDesign(st) {
     H: d.wallH || t.wallH || 2.7,
     roof: d.roof || (st.mat?.roof === 'None' ? 'None' : t.roof || 'Gable'),
     rooms, openings: d.openings ? d.openings.map((o) => ({ ...o })) : autoOpenings(rooms),
-    walls: { ...(d.walls || {}) }, defWall: st.mat?.walls,
+    walls: { ...(d.walls || {}) }, defWall: st.mat?.walls, equipment: (d.equipment || []).map((e) => ({ ...e })),
     roofP: { ...ROOF0, ...(t.roofP || {}), ...(d.roofP || {}) },
     // A house chosen as "litter floor on the ground" starts on the ground, not on posts.
     floorP: { ...FLOOR0, ...(t.floorP || {}), ...(/on the ground/i.test(st.spec?.style || '') ? { elev: 0 } : {}), ...(d.floorP || {}) },
