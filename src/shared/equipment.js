@@ -82,6 +82,8 @@ export const CATALOG = [
   LINE('drinkLine', 'Nipple drinker line', 'Poultry equipment', 0.35, 0.04),
   LINE('feedLine', 'Pan feeder line', 'Poultry equipment', 0.3, 0.2),
   LINE('auger', 'Feed auger line', 'Poultry equipment', 2.2, 0.09),
+  P('raisedBed', 'Raised bed for broilers, slatted', 'Poultry equipment', 'floor', 2.4, 1.2, 0.75, 0, 'bed'),
+  P('raisedBedLong', 'Raised bed for broilers, 6 m run', 'Poultry equipment', 'floor', 6.0, 1.5, 0.75, 0, 'bed'),
   P('bellDrinker', 'Bell drinker', 'Poultry equipment', 'floor', 0.35, 0.35, 0.3, 0.1, 'cyl'),
   P('tubeFeeder', 'Tube feeder', 'Poultry equipment', 'floor', 0.4, 0.4, 0.5, 0.05, 'cyl', 'Holds', 10, 'kg'),
   P('hopper', 'Feed hopper', 'Poultry equipment', 'floor', 0.8, 0.8, 1.2, 0, 'box', 'Holds', 150, 'kg'),
@@ -209,6 +211,15 @@ export function drawEquipment(g, equipment, { L, W, H, clip = [], selId = null, 
       case 'frame': {
         [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([a, b]) => part(new THREE.BoxGeometry(0.05, s.h, 0.05), metal, a * (s.w / 2 - 0.025), s.h / 2, b * (s.d / 2 - 0.025)));
         [0.25, 0.6, 1].forEach((k) => { part(new THREE.BoxGeometry(s.w, 0.04, 0.04), mat, 0, s.h * k - 0.02, s.d / 2 - 0.02); part(new THREE.BoxGeometry(s.w, 0.04, 0.04), mat, 0, s.h * k - 0.02, -s.d / 2 + 0.02); });
+        break;
+      }
+      case 'bed': {   // a slatted platform on legs with a low guard rail, for raising broilers off the ground
+        const deck = Math.max(0.3, s.h - 0.3), wood = M(on ? col : '#b98a52'), nl = Math.max(2, Math.round(s.w / 1.2) + 1);
+        for (let i = 0; i < nl; i++) [1, -1].forEach((b) => part(new THREE.BoxGeometry(0.07, s.h, 0.07), dark, -s.w / 2 + 0.035 + (i * (s.w - 0.07)) / (nl - 1), s.h / 2, b * (s.d / 2 - 0.035)));
+        [1, -1].forEach((b) => { part(new THREE.BoxGeometry(s.w, 0.07, 0.05), wood, 0, deck - 0.035, b * (s.d / 2 - 0.025)); part(new THREE.BoxGeometry(s.w, 0.04, 0.04), wood, 0, s.h - 0.02, b * (s.d / 2 - 0.02)); });
+        [1, -1].forEach((a) => { part(new THREE.BoxGeometry(0.05, 0.07, s.d), wood, a * (s.w / 2 - 0.025), deck - 0.035, 0); part(new THREE.BoxGeometry(0.04, 0.04, s.d), wood, a * (s.w / 2 - 0.02), s.h - 0.02, 0); });
+        const ns = Math.max(4, Math.round(s.w / 0.075));   // 38 mm slats with a 38 mm gap, running across the bed
+        for (let i = 0; i < ns; i++) part(new THREE.BoxGeometry(s.w / ns / 2, 0.025, s.d - 0.1), wood, -s.w / 2 + ((i + 0.5) * s.w) / ns, deck + 0.0125, 0);
         break;
       }
       case 'ramp': { const m = part(new THREE.BoxGeometry(Math.hypot(s.w, s.h), 0.08, s.d), mat, 0, s.h / 2, 0); m.rotateZ(Math.atan2(s.h, s.w)); break; }

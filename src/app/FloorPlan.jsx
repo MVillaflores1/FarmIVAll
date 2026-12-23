@@ -406,6 +406,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
         {round ? <ellipse rx={w / 2} ry={d / 2} fill={def.shape === 'ring' ? 'none' : col + '33'} stroke={on ? MANGO : col} strokeWidth={on ? 2.5 : 1.5} />
           : <rect x={-w / 2} y={-d / 2} width={w} height={d} rx="1.5" fill={col + '33'} stroke={on ? MANGO : col} strokeWidth={on ? 2.5 : 1.5} />}
         {def.shape === 'fan' && <path d={`M ${-w / 2} ${-d / 2} L ${w / 2} ${d / 2} M ${-w / 2} ${d / 2} L ${w / 2} ${-d / 2}`} stroke={col} strokeWidth="1" />}
+        {def.shape === 'bed' && Array.from({ length: Math.max(3, Math.round(z.w / 0.3)) - 1 }, (_, i) => { const x = -w / 2 + ((i + 1) * w) / Math.max(3, Math.round(z.w / 0.3)); return <line key={i} x1={x} y1={-d / 2} x2={x} y2={d / 2} stroke={col} strokeWidth="0.8" />; })}
         {def.shape === 'bulb' && <path d={`M ${-w / 2} 0 H ${w / 2} M 0 ${-d / 2} V ${d / 2}`} stroke={col} strokeWidth="1" />}
         <rect x={-Math.max(w, 16) / 2} y={-Math.max(d, 16) / 2} width={Math.max(w, 16)} height={Math.max(d, 16)} fill="transparent" />
       </g>
