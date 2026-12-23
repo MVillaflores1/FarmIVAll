@@ -203,7 +203,9 @@ export function resolveDesign(st) {
     roof: d.roof || (st.mat?.roof === 'None' ? 'None' : t.roof || 'Gable'),
     rooms, openings: d.openings ? d.openings.map((o) => ({ ...o })) : autoOpenings(rooms),
     walls: { ...(d.walls || {}) }, defWall: st.mat?.walls,
-    roofP: { ...ROOF0, ...(t.roofP || {}), ...(d.roofP || {}) }, floorP: { ...FLOOR0, ...(t.floorP || {}), ...(d.floorP || {}) },
+    roofP: { ...ROOF0, ...(t.roofP || {}), ...(d.roofP || {}) },
+    // A house chosen as "litter floor on the ground" starts on the ground, not on posts.
+    floorP: { ...FLOOR0, ...(t.floorP || {}), ...(/on the ground/i.test(st.spec?.style || '') ? { elev: 0 } : {}), ...(d.floorP || {}) },
   };
 }
 // Everything buildDesignModel needs, from a resolved design. An undivided building gets its outside walls.

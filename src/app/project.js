@@ -118,6 +118,10 @@ export const designable = (st) => !['roadPath', 'fencePath', 'solarRow', 'lagoon
 // Structures removed in the workspace wait here until the site plan takes them off the map.
 export const removedKey = (farmId) => `PROTOTYPE-farmivall-removed-${farmId}`;
 export function queueRemoval(farmId, st) { const q = read(removedKey(farmId), []); q.push({ id: st.id, name: st.name }); write(removedKey(farmId), q); }
+// Designs saved for reuse when adding the next structure.
+const TPL_KEY = 'PROTOTYPE-farmivall-templates';
+export const templates = () => read(TPL_KEY, []);
+export function addTemplate(t) { const all = read(TPL_KEY, []).filter((x) => x.name.toLowerCase() !== t.name.toLowerCase()); all.push({ ...t, id: 'tpl-' + Date.now().toString(36), created: Date.now() }); write(TPL_KEY, all); }
 export const money = (n) => (n == null || n === '' ? '—' : `₱${Math.round(+n).toLocaleString()}`);
 export const size = (d) => [d.length && `${d.length} m`, d.width && `${d.width} m`, d.height && `${d.height} m high`].filter(Boolean).join(' × ').replace(' × ' + `${d.height} m high`, `, ${d.height} m high`);
 

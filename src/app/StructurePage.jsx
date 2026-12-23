@@ -10,6 +10,9 @@ import {
 import { BuildSheet } from './BuildSheet.jsx';
 import { PHASES, STATUSES, STATUS_COLOR, MATERIALS, money, size, designable } from './project.js';
 import { thumbOf } from './thumb.js';
+import { SpecFields, SpecCheck } from './SpecPanel.jsx';
+import { ruleFor, defaultsOf, evaluate } from './typeRules.js';
+import { addTemplate } from './project.js';
 import { resolveDesign } from '../shared/design.js';
 import { MANGO } from './theme.js';
 
@@ -50,6 +53,8 @@ export function StructurePage({ s, st, tasks, fx, setFx, edit, onBack, openDesig
   useEffect(() => { setTab('summary'); setNote(''); }, [st.id]);
   const can = designable(st), linked = tasks.filter((t) => t.structure === st.id), { steps, next, pct } = stagesOf(st);
   const d = can ? resolveDesign(st) : null;
+  const rule = ruleFor(st.type), spec = { ...defaultsOf(rule), ...(st.spec || {}) };
+  const [tpl, setTpl] = useState(null);
   const act = {
     design: ['Open the design tool', () => openDesign(st.id)],
     estimate: ['Fill in the build sheet', () => setTab('build')],
@@ -119,6 +124,11 @@ export function StructurePage({ s, st, tasks, fx, setFx, edit, onBack, openDesig
             {row('Frame', st.mat.frame)}{row('Roof', st.mat.roof)}{row('Walls or sides', st.mat.walls)}{row('Floor', st.mat.floor)}{row('Notes', st.notes)}
           </div>
           <div style={{ display: 'grid', gap: 18 }}>
+            {rule && <div className={s.panel}>
+              <Text weight="semibold" block style={{ marginBottom: 6 }}>{rule.title}</Text>
+              {rule.ask.map((q) => row(q.label, typeof spec[q.k] === 'number' ? spec[q.k].toLocaleString() : spec[q.k]))}
+              <div style={{ marginTop: 10 }}><SpecCheck typeKey={st.type} spec={spec} dims={st.dims} apply={(rec) => edit(st.id, { dims: { ...st.dims, ...rec } }, `Resized to the recommended ${rec.length} × ${rec.width} m`)} /></div>
+            </div>}
             <div className={s.panel}>
               <Text weight="semibold" block style={{ marginBottom: 6 }}>Cost</Text>
               {row('Estimate', st.cost != null ? `${money(st.cost)} · $${Math.round(st.cost / fx.rate).toLocaleString()}` : 'No estimate yet')}
@@ -144,7 +154,10 @@ export function StructurePage({ s, st, tasks, fx, setFx, edit, onBack, openDesig
             {row('Footprint', `${d.L} × ${d.W} m`)}{row('Wall height', `${d.H} m`)}{row('Rooms', d.rooms.length ? d.rooms.map((r) => r.name).join(', ') : 'One open space')}
             {row('Doors and windows', `${d.openings.filter((o) => o.type === 'door').length} doors, ${d.openings.filter((o) => o.type === 'window').length} windows`)}
             {row('Roof', d.roof === 'None' ? 'Not drawn' : `${d.roof}, ${d.roofP.pitch}° pitch`)}{row('Floor', d.floorP.elev >= 0.3 ? `Raised ${d.floorP.elev} m on posts` : 'On the ground')}
-            <Button appearance="primary" icon={<DesignIdeasRegular />} style={{ marginTop: 14 }} onClick={() => openDesign(st.id)}>Open the design tool: 2D and 3D</Button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+              <Button appearance="primary" icon={<DesignIdeasRegular />} onClick={() => openDesign(st.id)}>Open the design tool: 2D and 3D</Button>
+              <Button onClick={() => setTpl(`${st.typeLabel}, ${st.dims.length} × ${st.dims.width} m`)}>Save as a template</Button>
+            </div>
           </div>
         </div>
       )}
@@ -179,6 +192,16 @@ export function StructurePage({ s, st, tasks, fx, setFx, edit, onBack, openDesig
         </div>
       )}
 
+      <Dialog open={tpl != null} onOpenChange={(_, v) => !v.open && setTpl(null)}>
+        <DialogSurface style={{ maxWidth: 440 }}><DialogBody>
+          <DialogTitle>Save this design as a template</DialogTitle>
+          <DialogContent><Field label="Template name" hint="It appears under “Start from a layout or saved template” when you add a structure."><Input value={tpl || ''} onChange={(_, v) => setTpl(v.value)} /></Field></DialogContent>
+          <DialogActions><Button onClick={() => setTpl(null)}>Cancel</Button><Button appearance="primary" disabled={!tpl?.trim()} onClick={() => {
+            addTemplate({ name: tpl.trim(), type: st.type, typeLabel: st.typeLabel, dims: { ...st.dims }, mat: { ...st.mat }, design: { rooms: d.rooms, openings: d.openings, wallH: d.H, roof: d.roof, walls: d.walls, roofP: d.roofP, floorP: d.floorP } });
+            edit(st.id, {}, `Design saved as the template “${tpl.trim()}”`); setTpl(null);
+          }}>Save template</Button></DialogActions>
+        </DialogBody></DialogSurface>
+      </Dialog>
       {editing && <EditDetails st={st} close={() => setEditing(false)} save={(patch, text) => { edit(st.id, patch, text); setEditing(false); }} />}
       <Dialog open={confirm} onOpenChange={(_, v) => setConfirm(v.open)}>
         <DialogSurface style={{ maxWidth: 460 }}><DialogBody>
@@ -196,6 +219,8 @@ export function StructurePage({ s, st, tasks, fx, setFx, edit, onBack, openDesig
 
 const LABEL = { name: 'Name', capacity: 'Capacity', length: 'Length', width: 'Width', height: 'Height', phase: 'Phase', status: 'Status', start: 'Start', days: 'Build days', cost: 'Cost', notes: 'Notes', frame: 'Frame', roof: 'Roof', walls: 'Walls', floor: 'Floor' };
 function EditDetails({ st, close, save }) {
+  const rule = ruleFor(st.type);
+  const [spec, setSpec] = useState({ ...defaultsOf(rule), ...(st.spec || {}) });
   const [f, setF] = useState({ name: st.name, capacity: st.capacity || '', length: st.dims.length ?? '', width: st.dims.width ?? '', height: st.dims.height ?? '', phase: st.phase, status: st.status, start: st.start || '', days: st.days ?? '', cost: st.cost ?? '', notes: st.notes || '', ...st.mat });
   const set = (k) => (_, v) => setF({ ...f, [k]: v.value ?? v.optionValue });
   const n = (v) => (v === '' || v == null ? null : +v);
@@ -203,10 +228,12 @@ function EditDetails({ st, close, save }) {
   const submit = () => {
     const before = { name: st.name, capacity: st.capacity || '', length: st.dims.length ?? '', width: st.dims.width ?? '', height: st.dims.height ?? '', phase: st.phase, status: st.status, start: st.start || '', days: st.days ?? '', cost: st.cost ?? '', notes: st.notes || '', ...st.mat };
     const changed = Object.keys(LABEL).filter((k) => String(f[k] ?? '') !== String(before[k] ?? ''));
-    if (!changed.length) { close(); return; }
+    const specChanged = rule && JSON.stringify(spec) !== JSON.stringify({ ...defaultsOf(rule), ...(st.spec || {}) });
+    if (!changed.length && !specChanged) { close(); return; }
     const patch = { name: f.name.trim(), capacity: f.capacity.trim(), dims: { ...st.dims, length: +f.length, width: +f.width, height: n(f.height) ?? st.dims.height }, phase: f.phase, status: f.status, start: f.start, days: n(f.days), cost: n(f.cost), notes: f.notes,
-      mat: { frame: f.frame, roof: f.roof, walls: f.walls, floor: f.floor } };
-    save(patch, 'Edited: ' + changed.map((k) => (k === 'notes' ? 'notes' : `${LABEL[k].toLowerCase()} ${before[k] === '' ? 'none' : before[k]} → ${f[k] === '' ? 'none' : f[k]}`)).join('; '));
+      mat: { frame: f.frame, roof: f.roof, walls: f.walls, floor: f.floor }, ...(rule ? { spec } : {}) };
+    if (specChanged) { const e = evaluate(st.type, spec, patch.dims); if (e?.capacity && f.capacity === (st.capacity || '')) patch.capacity = e.capacity; }
+    save(patch, 'Edited: ' + [...(specChanged ? [`${rule.title.toLowerCase()} details`] : []), ...changed.map((k) => (k === 'notes' ? 'notes' : `${LABEL[k].toLowerCase()} ${before[k] === '' ? 'none' : before[k]} → ${f[k] === '' ? 'none' : f[k]}`))].join('; '));
   };
   const pick = (label, k, opts) => <Field label={label}><Dropdown value={f[k]} selectedOptions={[f[k]]} onOptionSelect={set(k)} style={{ minWidth: 0 }}>{opts.map((o) => <Option key={o}>{o}</Option>)}</Dropdown></Field>;
   const two = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }, three = { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 };
@@ -224,6 +251,11 @@ function EditDetails({ st, close, save }) {
             <Field label="Width (m)" required><Input type="number" min="0.5" step="0.5" value={f.width} onChange={set('width')} /></Field>
             <Field label="Height (m)"><Input type="number" min="0" step="0.1" value={f.height} onChange={set('height')} /></Field>
           </div>
+          {rule && <div style={{ padding: 12, borderRadius: 8, background: tokens.colorNeutralBackground3, display: 'grid', gap: 10 }}>
+            <Text weight="semibold">{rule.title}</Text>
+            <SpecFields typeKey={st.type} spec={spec} onChange={setSpec} size="medium" cols={3} />
+            <SpecCheck typeKey={st.type} spec={spec} dims={{ length: +f.length, width: +f.width }} apply={(rec) => setF({ ...f, length: rec.length, width: rec.width })} />
+          </div>}
           {st.design && (+f.length !== st.dims.length || +f.width !== st.dims.width) && <Text size={200} style={{ color: tokens.colorPaletteDarkOrangeForeground1 }}>This structure has a drawn design. Rooms keep their position, so check the design after changing the size.</Text>}
           <div style={two}>{pick('Phase', 'phase', PHASES)}{pick('Status', 'status', STATUSES)}</div>
           <div style={three}>

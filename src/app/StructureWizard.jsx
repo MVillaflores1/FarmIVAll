@@ -10,6 +10,11 @@ import { MATERIALS, PHASES, STATUSES, LAYOUTS, ROOMY, library, addType } from '.
 import { FloorPlan } from './FloorPlan.jsx';
 import { MANGO } from './theme.js';
 
+import { SpecFields, SpecCheck } from './SpecPanel.jsx';
+import { ruleFor, defaultsOf, evaluate } from './typeRules.js';
+import { templates } from './project.js';
+import { DESIGNED_ITEMS } from '../shared/design.js';
+
 const STEPS = ['Type', 'Design', 'Details'];
 const MAT_LABEL = { frame: 'Frame', roof: 'Roof', walls: 'Walls or sides', floor: 'Floor' };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -28,6 +33,8 @@ export function StructureWizard({ open, onClose, onCreate, structures, onOpenExi
   const [layout, setLayout] = useState('blank');
   const [planKey, setPlanKey] = useState(0);         // remounts the floor plan when a layout is applied
   const [d, setD] = useState(BLANK);
+  const [spec, setSpec] = useState({});              // answers to the type's own questions
+  const tpls = useMemo(() => templates(), [open]);
   const lib = useMemo(() => library(), [open]);
   const search = useRef(null);
   useEffect(() => { if (open && step === 0) { const t = setTimeout(() => search.current?.focus(), 50); return () => clearTimeout(t); } }, [open, step, newType]);
@@ -35,12 +42,15 @@ export function StructureWizard({ open, onClose, onCreate, structures, onOpenExi
   const hits = lib.filter((t) => (t.label + ' ' + t.category).toLowerCase().includes(q.trim().toLowerCase()));
   const exact = lib.some((t) => t.label.toLowerCase() === q.trim().toLowerCase());
   const existing = type ? structures.filter((s) => s.type === type.key) : [];
-  const roomy = type && (ROOMY.includes(type.planner) || newType || type.custom) && !type.line;
+  const roomy = type && (ROOMY.includes(type.planner) || DESIGNED_ITEMS.includes(type.planner) || newType || type.custom) && !type.line;
+  const rule = type && !newType ? ruleFor(type.key) : null;
 
-  const reset = () => { setStep(0); setQ(''); setType(null); setNewType(null); setSaveType(true); setDesign(null); setLayout('blank'); setD(BLANK); };
+  const reset = () => { setStep(0); setQ(''); setType(null); setNewType(null); setSaveType(true); setDesign(null); setLayout('blank'); setD(BLANK); setSpec({}); };
   const close = () => { reset(); onClose(); };
   const choose = (t) => {
-    setType(t); setNewType(null); setMat({ ...t.mat }); setDims({ height: 3, ...t.dims }); setCapacity(t.capacity || '');
+    const r = ruleFor(t.key), a = defaultsOf(r), e = evaluate(t.key, a, t.dims);
+    setSpec(a);
+    setType(t); setNewType(null); setMat({ ...t.mat }); setDims({ height: 3, ...t.dims, ...(e?.rec && !e.ok ? e.rec : {}) }); setCapacity(e?.capacity || t.capacity || '');
     setDesign(t.design ? JSON.parse(JSON.stringify(t.design)) : { rooms: [], wallH: 2.7 }); setLayout('blank'); setPlanKey((k) => k + 1);
     const n = structures.filter((s) => s.type === t.key).length;
     setD((x) => ({ ...x, name: `${t.label}${n ? ` ${n + 1}` : ''}` }));
@@ -48,19 +58,31 @@ export function StructureWizard({ open, onClose, onCreate, structures, onOpenExi
   const startNew = () => {
     const label = q.trim().replace(/^./, (c) => c.toUpperCase());
     const t = { key: 'custom-' + label.toLowerCase().replace(/\W+/g, '-'), label, category: 'Other', planner: 'building', mat: { frame: 'None', roof: 'None', walls: 'None', floor: 'None' }, dims: { length: 3, width: 1, height: 1 } };
-    setNewType({ label, category: 'Other' }); setType(t); setMat({ ...t.mat }); setDims({ ...t.dims }); setCapacity(''); setDesign({ rooms: [], wallH: 2.7 }); setPlanKey((k) => k + 1); setD((x) => ({ ...x, name: label }));
+    setNewType({ label, category: 'Other' }); setType(t); setMat({ ...t.mat }); setDims({ ...t.dims }); setCapacity(''); setSpec({}); setDesign({ rooms: [], wallH: 2.7 }); setPlanKey((k) => k + 1); setD((x) => ({ ...x, name: label }));
   };
   const applyLayout = (key) => {
-    const l = LAYOUTS.find((x) => x.key === key); setLayout(key);
+    const tp = tpls.find((x) => x.id === key); setLayout(key);
+    if (tp) { setDims((x) => ({ ...x, ...tp.dims })); setDesign(JSON.parse(JSON.stringify(tp.design || { rooms: [], wallH: 2.7 }))); if (tp.mat) setMat({ ...tp.mat }); setPlanKey((k) => k + 1); return; }
+    const l = LAYOUTS.find((x) => x.key === key);
     if (l.dims) setDims((x) => ({ ...x, ...l.dims })); setDesign({ rooms: l.rooms(), wallH: 2.7 }); setPlanKey((k) => k + 1);
   };
+  const answer = (a) => {
+    setSpec(a); const e = evaluate(type.key, a, dims); if (e?.capacity) setCapacity(e.capacity);
+    if (a.style) { setMat((m0) => ({ ...m0, floor: /on the ground/i.test(a.style) ? 'Concrete slab' : 'Raised slatted floor' })); setPlanKey((k) => k + 1); }
+  };
+  const useSize = (rec) => { setDims((x) => ({ ...x, ...rec })); setPlanKey((k) => k + 1); };
+  const needs = rule && <div style={{ display: 'grid', gap: 10, paddingBottom: 12, borderBottom: `1px solid ${tokens.colorNeutralStroke2}` }}>
+    <Text weight="semibold">{rule.title}</Text>
+    <SpecFields typeKey={type.key} spec={spec} onChange={answer} />
+    <SpecCheck typeKey={type.key} spec={spec} dims={dims} apply={useSize} />
+  </div>;
   const can = [!!type && (!newType || newType.label), dims.length > 0, d.name.trim()][step];
   const finish = () => {
     let t = type;
     if (newType) { t = { ...type, label: newType.label, category: newType.category, mat, dims, capacity, design: roomy && design?.rooms?.length ? design : undefined }; if (saveType) addType(t); }
     const hist = [{ at: Date.now(), text: 'Created' }];
     if (roomy && design?.rooms?.length) hist.push({ at: Date.now(), text: `Designed: ${design.rooms.length} rooms` });
-    onCreate({ type: t.key, typeLabel: t.label, name: d.name.trim(), mat, dims, capacity, design: roomy && design?.rooms?.length ? design : undefined,
+    onCreate({ type: t.key, typeLabel: t.label, name: d.name.trim(), mat, dims, capacity, design: roomy && (design?.rooms?.length || design?.openings?.length) ? design : undefined, spec: rule ? spec : undefined,
       phase: d.phase, status: d.status, start: d.start, days: +d.days || 0, cost: d.cost === '' ? null : +d.cost, notes: d.notes, history: hist });
     close();
   };
@@ -125,11 +147,13 @@ export function StructureWizard({ open, onClose, onCreate, structures, onOpenExi
             </div>}
 
             {step === 1 && roomy && <FloorPlan key={planKey} embedded
-              st={{ name: d.name, typeLabel: type.label, mat, dims: { ...dims }, design }}
+              st={{ name: d.name, type: type.key, typeLabel: type.label, mat, dims: { ...dims }, design, spec }}
               onChange={(x) => { setDims((o) => ({ ...o, length: x.dims.length, width: x.dims.width })); setDesign(x.design); }}
               extraLeft={<div style={{ display: 'grid', gap: 10, paddingBottom: 12, borderBottom: `1px solid ${tokens.colorNeutralStroke2}` }}>
-                <Field label="Start from a layout" size="small">
-                  <Dropdown size="small" value={LAYOUTS.find((l) => l.key === layout).label} selectedOptions={[layout]} onOptionSelect={(_, v) => applyLayout(v.optionValue)} style={{ minWidth: 0 }}>
+                {needs}
+                <Field label="Start from a layout or saved template" size="small">
+                  <Dropdown size="small" value={(LAYOUTS.find((l) => l.key === layout) || { label: `Template: ${tpls.find((x) => x.id === layout)?.name}` }).label} selectedOptions={[layout]} onOptionSelect={(_, v) => applyLayout(v.optionValue)} style={{ minWidth: 0 }}>
+                    {tpls.map((x) => <Option key={x.id} value={x.id} text={`Template: ${x.name}`}>{`Template: ${x.name} (${x.dims.length} × ${x.dims.width} m)`}</Option>)}
                     {LAYOUTS.map((l) => <Option key={l.key} value={l.key}>{l.label}</Option>)}</Dropdown>
                 </Field>
                 <Text weight="semibold">Made of</Text>
@@ -139,6 +163,7 @@ export function StructureWizard({ open, onClose, onCreate, structures, onOpenExi
 
             {step === 1 && !roomy && <div style={{ display: 'grid', gridTemplateColumns: '360px minmax(0, 1fr)', minHeight: 0, flex: 1 }}>
               <div style={{ padding: 20, display: 'grid', gap: 14, alignContent: 'start', overflowY: 'auto', borderRight: `1px solid ${tokens.colorNeutralStroke2}` }}>
+                {needs}
                 <Text weight="semibold">Size</Text>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
                   <Field label="Length (m)" size="small"><SpinButton size="small" value={dims.length} min={0} max={500} step={0.5} onChange={num('length')} /></Field>
