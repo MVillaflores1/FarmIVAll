@@ -7,7 +7,7 @@ import {
 import {
   ArrowLeftRegular, EditRegular, CopyRegular, DeleteRegular, MapRegular, CheckmarkCircleFilled, CircleRegular, AddRegular, BuildingRegular, ArrowRightRegular, DesignIdeasRegular,
 } from '@fluentui/react-icons';
-import { BuildSheet } from './BuildSheet.jsx';
+import { BuildSheet, spentOf } from './BuildSheet.jsx';
 import { PHASES, STATUSES, STATUS_COLOR, MATERIALS, money, size, designable } from './project.js';
 import { thumbOf } from './thumb.js';
 import { SpecFields, SpecCheck } from './SpecPanel.jsx';
@@ -55,6 +55,7 @@ export function StructurePage({ s, st, tasks, fx, setFx, edit, onBack, openDesig
   const d = can ? resolveDesign(st) : null;
   const rule = ruleFor(st.type), spec = { ...defaultsOf(rule), ...(st.spec || {}) };
   const [tpl, setTpl] = useState(null);
+  const paidOut = spentOf(st);
   const act = {
     design: ['Open the design tool', () => openDesign(st.id)],
     estimate: ['Fill in the build sheet', () => setTab('build')],
@@ -64,7 +65,7 @@ export function StructurePage({ s, st, tasks, fx, setFx, edit, onBack, openDesig
   }[next?.k];
   const why = { design: 'No design has been saved yet.', estimate: 'There is no cost or build sheet yet.', approve: 'Designed and estimated. Approve it to schedule the build.', build: 'Approved and ready to build.', done: 'Construction is under way.' }[next?.k];
   const row = (k, v) => <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: 12, padding: '7px 0', borderBottom: `1px solid ${tokens.colorNeutralStroke3}` }}><Text className={s.muted}>{k}</Text><Text>{v || '—'}</Text></div>;
-  const sheet = st.build ? (st.build.crew || []).reduce((t, c) => t + (+c.rate || 0) * (+c.days || 0), 0) + (st.build.materials || []).reduce((t, m) => t + (+m.qty || 0) * (+m.price || 0), 0) : 0;
+  const sheet = st.build ? (st.build.crew || []).reduce((t, c) => t + (+c.rate || 0) * (+c.days || 0), 0) + (st.build.materials || []).reduce((t, m) => t + (+m.qty || 0) * (+m.cost || 0), 0) : 0;
 
   return (
     <div className={s.page}>
@@ -133,7 +134,7 @@ export function StructurePage({ s, st, tasks, fx, setFx, edit, onBack, openDesig
               <Text weight="semibold" block style={{ marginBottom: 6 }}>Cost</Text>
               {row('Estimate', st.cost != null ? `${money(st.cost)} · $${Math.round(st.cost / fx.rate).toLocaleString()}` : 'No estimate yet')}
               {row('Build sheet total', sheet ? money(sheet) : 'Not filled in')}
-              {row('Spent so far', st.spent?.length ? money(st.spent.reduce((t, x) => t + (+x.amount || 0), 0)) : 'Nothing recorded')}
+              {row('Spent so far', paidOut.total ? `${money(paidOut.total)}${st.cost ? ` · ${Math.round((paidOut.total / st.cost) * 100)}% of the estimate` : ''}` : 'Nothing recorded')}
               <Button style={{ marginTop: 12 }} onClick={() => setTab('build')}>Open build sheet</Button>
             </div>
             <div className={s.panel}>
