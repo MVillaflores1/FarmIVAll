@@ -155,10 +155,26 @@ export function quantities(rooms, L, W, H, openings = [], walls = {}, defWall = 
 
 const TOOLS = [['select', 'Select and move', 'V', CursorRegular], ['door', 'Door: click a wall', 'D', DoorRegular], ['window', 'Window: click a wall', 'W', WindowRegular],
   ['measure', 'Measure: click two points', 'M', RulerRegular], ['pan', 'Pan the sheet', 'H', HandRightRegular]];
-const SNAPS = [0.05, 0.1, 0.25, 0.5];
+const SNAPS = [0.05, 0.1, 0.25, 0.5, 1];
+const snapLabel = (v) => (v >= 1 ? `${v} m` : `${v * 100} cm`);
 
 // `embedded`: used inside the Add structure quiz. No title bar or save button; changes go to onChange as they happen,
 // and `extraLeft` (materials, templates) sits at the top of the left panel.
+// Snap and centre settings, shown on the 2D sheet's status bar and on the 3D toolbar.
+function SnapControls({ step, setStep, snapOn, setSnapOn, mid, setMid }) {
+  const sel = { font: 'inherit', color: 'inherit', background: 'transparent', border: `1px solid ${tokens.colorNeutralStroke1}`, borderRadius: 4 };
+  const lab = { display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap', cursor: 'pointer' };
+  return (
+    <>
+      <label style={lab}><input type="checkbox" checked={snapOn} onChange={(e) => setSnapOn(e.target.checked)} />Snap to grid</label>
+      <select value={step} disabled={!snapOn} onChange={(e) => setStep(+e.target.value)} aria-label="Grid size" style={sel}>{SNAPS.map((x) => <option key={x} value={x}>{snapLabel(x)}</option>)}</select>
+      <Tooltip content="Doors and windows catch the middle of a wall when placed or dragged near it" relationship="description">
+        <label style={lab}><input type="checkbox" checked={mid} onChange={(e) => setMid(e.target.checked)} />Snap to center</label>
+      </Tooltip>
+    </>
+  );
+}
+
 export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft }) {
   const [L, setL] = useState(st.dims.length || 9);
   const [W, setW] = useState(st.dims.width || 7);
@@ -185,7 +201,17 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
   const [, bump] = useState(0);
   const svg = useRef(null), drag = useRef(null), hist = useRef({ u: [], r: [] }), keys = useRef(null);
   const state = { L, W, H, roof, rooms, openings, walls, roofP, floorP };
-  const sn = (v) => r2(Math.round(v / step) * step);
+  const [snapOn, setSnapOn] = useState(true);   // snap to the grid
+  const [mid, setMid] = useState(true);         // doors and windows catch the middle of a wall
+  const sn = (v) => (snapOn ? r2(Math.round(v / step) * step) : r2(v));
+  // Where a door or window lands along a wall: the wall's middle when it is close and centring is on, else the grid.
+  const alongPos = (raw, len, width) => {
+    const c = (len - width) / 2;
+    if (mid && Math.abs(raw - c) <= Math.max(0.15, snapOn ? step / 2 : 0)) return r2(Math.max(0.05, c));
+    return r2(Math.min(Math.max(0.05, sn(raw)), Math.max(0.05, len - width - 0.05)));
+  };
+  const snapProps = { step, setStep, snapOn, setSnapOn, mid, setMid };
+  const centred = (o) => { const r = rooms.find((x) => x.id === o.room); if (!r) return false; const len = o.side === 'N' || o.side === 'S' ? r.w : r.d; return Math.abs(o.pos - (len - o.width) / 2) < 0.008; };
 
   // Undo and redo: a snapshot before each change.
   const mark = () => { hist.current.u.push(JSON.stringify(state)); if (hist.current.u.length > 80) hist.current.u.shift(); hist.current.r = []; setDirty(true); bump((n) => n + 1); };
@@ -222,7 +248,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
     if (!list.some((r) => !outdoor(r))) list = [...rooms, { id: 'r' + Date.now().toString(36), kind: 'Storage', name: 'Main room', x: 0, y: 0, w: L, d: W }];   // undivided building: one room first
     const hit = nearestWall(mx, my, list); if (!hit) return;
     const width = type === 'door' ? 0.8 : 1.2, len = hit.s.b - hit.s.a; if (len < width + 0.1) return;
-    const o = { id: `${type[0]}-${Math.random().toString(36).slice(2, 7)}`, type, room: hit.r.id, side: hit.s.side, width, pos: r2(Math.min(Math.max(0.05, sn(hit.along - hit.s.a - width / 2)), len - width - 0.05)) };
+    const o = { id: `${type[0]}-${Math.random().toString(36).slice(2, 7)}`, type, room: hit.r.id, side: hit.s.side, width, pos: alongPos(hit.along - hit.s.a - width / 2, len, width) };
     mark(); if (list !== rooms) setRooms(list); setOpenings([...openings, o]); setSel({ t: 'opening', id: o.id });
   };
   // Select whatever is at a point: a door or window first, then the room.
@@ -273,7 +299,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
     if (d.mode === 'open') {
       const r = rooms.find((x) => x.id === d.o.room); if (!r) return;
       const h = d.o.side === 'N' || d.o.side === 'S', len = h ? r.w : r.d, along = (h ? mx - r.x : my - r.y) - d.o.width / 2;
-      setOpenings((os) => os.map((o) => (o.id === d.id ? { ...o, pos: r2(Math.min(Math.max(0.05, sn(along)), Math.max(0.05, len - o.width - 0.05))) } : o)));
+      setOpenings((os) => os.map((o) => (o.id === d.id ? { ...o, pos: alongPos(along, len, o.width) } : o)));
       return;
     }
     setRooms((rs) => rs.map((r) => r.id !== d.id ? r : d.mode === 'move'
@@ -358,6 +384,8 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
   const drawOpening = (o) => {
     const on = sel?.t === 'opening' && sel.id === o.id, h = o.axis === 'h', t = T * K + 2, c = px(o.c), a = px(o.a), b = px(o.b), w = b - a, col = on ? MANGO : INK;
     const gap = h ? <rect x={a} y={c - t / 2} width={w} height={t} fill="#fbfcfa" /> : <rect x={c - t / 2} y={a} width={t} height={w} fill="#fbfcfa" />;
+    const cl = on && centred(o), m = (a + b) / 2, e = 0.5 * K;
+    const centre = cl ? <line x1={h ? m : c - e} y1={h ? c - e : m} x2={h ? m : c + e} y2={h ? c + e : m} stroke={MANGO} strokeWidth="1.5" strokeDasharray="7 3 2 3" /> : null;
     let mark2;
     if (o.type === 'window') {
       mark2 = h ? <><rect x={a} y={c - t / 2 + 1} width={w} height={t - 2} fill="#eaf3fb" stroke={col} strokeWidth="1" /><line x1={a} x2={b} y1={c} y2={c} stroke={col} strokeWidth="1" /></>
@@ -379,7 +407,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
     }
     return (
       <g key={o.id} style={{ cursor: tool === 'select' ? (h ? 'ew-resize' : 'ns-resize') : undefined }} onPointerDown={(e) => grab(e, openings.find((x) => x.id === o.id), 'open')}>
-        {gap}{mark2}
+        {gap}{mark2}{centre}
         <rect x={h ? a : c - 10} y={h ? c - 10 : a} width={h ? w : 20} height={h ? 20 : w} fill="transparent" />
         {on && <text x={h ? (a + b) / 2 : c - o.inward[0] * 16} y={h ? c - o.inward[1] * 16 + 3 : (a + b) / 2} textAnchor="middle" fontSize="9" fontWeight="700" fill={INK} stroke="#fff" strokeWidth="3" paintOrder="stroke" pointerEvents="none">{fmt(o.width)} × {fmt(oH(o))}</text>}
       </g>
@@ -475,9 +503,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '3px 10px', borderTop: `1px solid ${tokens.colorNeutralStroke2}`, fontSize: 12, color: tokens.colorNeutralForeground3, fontVariantNumeric: 'tabular-nums' }}>
         <span style={{ minWidth: 150, whiteSpace: 'nowrap' }}>{cursor ? `X ${fmt(cursor[0])}   Y ${fmt(cursor[1])} m` : 'X —   Y —'}</span>
         <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{{ select: 'Click a wall to set its material. Drag rooms, doors and windows. Delete removes.', room: `Drag on the sheet to draw a ${drawKind.toLowerCase()}.`, door: 'Click a wall to place a door.', window: 'Click a wall to place a window.', measure: 'Click two points to measure.', pan: 'Drag to move the sheet. Scroll to zoom.' }[tool]}</span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>Snap
-          <select value={step} onChange={(e) => setStep(+e.target.value)} aria-label="Snap distance" style={{ font: 'inherit', color: 'inherit', background: 'transparent', border: `1px solid ${tokens.colorNeutralStroke1}`, borderRadius: 4 }}>
-            {SNAPS.map((s) => <option key={s} value={s}>{s * 100} cm</option>)}</select></span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}><SnapControls {...snapProps} /></span>
         <span>{zoom}%</span>
         <Tooltip content="Fit the drawing (F)" relationship="label"><Button size="small" appearance="subtle" icon={<ZoomFitRegular />} onClick={() => setVb(fitBox())} /></Tooltip>
       </div>
@@ -521,7 +547,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
                 <Field label="Pitch (°)"><SpinButton value={roofP.pitch} min={5} max={45} step={1} onChange={(_, d) => { mark(); setRoofP({ ...roofP, pitch: Math.min(Math.max(5, num(d, 22)), 45) }); }} /></Field>
                 <Field label="Overhang (m)"><SpinButton value={roofP.over} min={0} max={1.5} step={0.1} onChange={(_, d) => { mark(); setRoofP({ ...roofP, over: r2(Math.min(Math.max(0, num(d, 0.6)), 1.5)) }); }} /></Field>
               </div>
-              <Field label="Roof colour"><Dropdown value={(ROOF_COLORS.find((c) => c[1] === roofP.color) || ROOF_COLORS[0])[0]} selectedOptions={[roofP.color]} onOptionSelect={(_, d) => { mark(); setRoofP({ ...roofP, color: d.optionValue }); }}>
+              <Field label="Roof color"><Dropdown value={(ROOF_COLORS.find((c) => c[1] === roofP.color) || ROOF_COLORS[0])[0]} selectedOptions={[roofP.color]} onOptionSelect={(_, d) => { mark(); setRoofP({ ...roofP, color: d.optionValue }); }}>
                 {ROOF_COLORS.map(([n, c]) => <Option key={c} value={c} text={n}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: c, marginRight: 8 }} />{n}</Option>)}</Dropdown></Field>
             </>}
           </div>
@@ -549,6 +575,10 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
               <Field label="Y (m)"><SpinButton value={room.y} min={0} max={W} step={step} onChange={(_, d) => setR('y', Math.max(0, num(d, room.y)))} /></Field>
               <Field label="Width (m)"><SpinButton value={room.w} min={0.5} max={L} step={step} onChange={(_, d) => setR('w', Math.max(0.5, num(d, room.w)))} /></Field>
               <Field label="Depth (m)"><SpinButton value={room.d} min={0.5} max={W} step={step} onChange={(_, d) => setR('d', Math.max(0.5, num(d, room.d)))} /></Field>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <Button size="small" disabled={Math.abs(room.x - (L - room.w) / 2) < 0.008} onClick={() => setR('x', r2(Math.max(0, (L - room.w) / 2)))}>Center left to right</Button>
+              <Button size="small" disabled={Math.abs(room.y - (W - room.d) / 2) < 0.008} onClick={() => setR('y', r2(Math.max(0, (W - room.d) / 2)))}>Center front to back</Button>
             </div>
             <Button icon={<DeleteRegular />} onClick={remove}>Remove room</Button>
           </div>}
@@ -590,6 +620,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
                   <Field label="From corner (m)"><SpinButton value={opening.pos} min={0.05} max={Math.max(0.05, r2(sideOf(opening) - opening.width - 0.05))} step={step} onChange={(_, d) => patch({ pos: num(d, opening.pos) })} /></Field>
                 </div>
                 {door && !['Roll-up', 'Open doorway'].includes(opening.style) && <Button icon={<FlipHorizontalRegular />} onClick={() => patch({ flip: !opening.flip })}>{opening.style === 'Sliding' ? 'Slide the other way' : 'Flip swing'}</Button>}
+                <Button disabled={centred(opening)} onClick={() => patch({ pos: r2(Math.max(0.05, (sideOf(opening) - opening.width) / 2)) })}>{centred(opening) ? 'Centered on this wall' : 'Center on wall'}</Button>
                 <Button icon={<DeleteRegular />} onClick={remove}>Remove {opening.type}</Button>
               </div>
             );
@@ -599,7 +630,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
         <section style={{ minWidth: 0, minHeight: 0, display: 'grid', gridTemplateColumns: view === 'split' ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: view === 'split' ? 1 : 0, background: tokens.colorNeutralStroke2 }}>
           {view !== '3d' && sheet}
           {view !== 'plan' && <Preview rooms={shell ? [...rooms, { id: '__shell', kind: 'Storage', x: 0, y: 0, w: L, d: W }] : rooms} abs={abs} L={L} W={W} H={H} roof={roof}
-            tool={tool} setTool={setTool} sel={sel} onPlace={placeAt} onPick={pickAt} onPickRoof={() => setSel({ t: 'roof' })} walls={walls} defWall={defWall} roofP={roofP} floorP={floorP} />}
+            tool={tool} setTool={setTool} sel={sel} onPlace={placeAt} onPick={pickAt} onPickRoof={() => setSel({ t: 'roof' })} walls={walls} defWall={defWall} roofP={roofP} floorP={floorP} snapProps={snapProps} />}
         </section>
 
         <aside style={{ borderLeft: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1, padding: 16, overflowY: 'auto' }}>
@@ -635,7 +666,7 @@ function wallTextures() {
   return TEX;
 }
 
-function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPick, onPickRoof, walls, defWall, roofP, floorP }) {
+function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPick, onPickRoof, walls, defWall, roofP, floorP, snapProps }) {
   const host = useRef(null), three = useRef(null), live = useRef(null);
   live.current = { tool, onPlace, onPick, onPickRoof, L, W };
   const [ortho, setOrtho] = useState(false);
@@ -717,6 +748,16 @@ function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPic
     const ox = -L / 2, oz = -W / 2;
     g.position.y = floorP.elev;
     box(L + 0.3, floorP.thick, W + 0.3, 0, -floorP.thick / 2, 0, M(0xbdbbb4));
+    if (snapProps.snapOn) {   // the snap grid, drawn on the floor (never finer than 25 cm so it stays readable)
+      const gs = Math.max(0.25, snapProps.step), pts = [];
+      for (let x = 0; x <= L + 1e-6; x += gs) pts.push(ox + x, 0.03, oz, ox + x, 0.03, oz + W);
+      for (let z = 0; z <= W + 1e-6; z += gs) pts.push(ox, 0.03, oz + z, ox + L, 0.03, oz + z);
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      g.add(new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: 0x2b3a33, transparent: true, opacity: 0.16, clippingPlanes: clip })));
+      const cp = [ox + L / 2, 0.035, oz, ox + L / 2, 0.035, oz + W, ox, 0.035, oz + W / 2, ox + L, 0.035, oz + W / 2];   // the building's centre lines
+      const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3));
+      const cl = new THREE.LineSegments(cg, new THREE.LineDashedMaterial({ color: 0xc98a06, dashSize: 0.3, gapSize: 0.15, clippingPlanes: clip })); cl.computeLineDistances(); g.add(cl);
+    }
     if (floorP.elev >= 0.3) {   // raised floor: posts down to the ground
       const nx = Math.max(1, Math.ceil(L / 2.5)), nz = Math.max(1, Math.ceil(W / 2.5)), ph = floorP.elev - floorP.thick;
       for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) box(0.15, ph, 0.15, ox + (L * i) / nx, -floorP.thick - ph / 2, oz + (W * j) / nz, wallM);
@@ -777,7 +818,7 @@ function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPic
       g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineM));
     }
     if (!t.viewed) { t.viewed = true; look('iso'); }
-  }, [rooms, abs, L, W, H, roof, sel, walls, defWall, roofP, floorP]);
+  }, [rooms, abs, L, W, H, roof, sel, walls, defWall, roofP, floorP, snapProps.snapOn, snapProps.step]);
 
   const placing = tool === 'door' || tool === 'window';
   const chip = { background: tokens.colorNeutralBackground1, borderRadius: 8, boxShadow: tokens.shadow4, padding: 4, display: 'flex', alignItems: 'center', gap: 2 };
@@ -790,6 +831,7 @@ function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPic
           <Tooltip content="Door: click a wall (D)" relationship="label"><ToggleButton size="small" appearance="subtle" checked={tool === 'door'} icon={<DoorRegular />} onClick={() => setTool('door')}>Door</ToggleButton></Tooltip>
           <Tooltip content="Window: click a wall (W)" relationship="label"><ToggleButton size="small" appearance="subtle" checked={tool === 'window'} icon={<WindowRegular />} onClick={() => setTool('window')}>Window</ToggleButton></Tooltip>
         </div>
+        <div style={{ ...chip, pointerEvents: 'auto', padding: '4px 10px', gap: 8, fontSize: 12 }} role="group" aria-label="Snapping"><SnapControls {...snapProps} /></div>
         <div style={{ ...chip, pointerEvents: 'auto' }} role="toolbar" aria-label="Views">
           {[['iso', '3D'], ['top', 'Top'], ['front', 'Front'], ['right', 'Side']].map(([k, l]) => <ToggleButton key={k} size="small" appearance="subtle" checked={active === k} onClick={() => look(k)}>{l}</ToggleButton>)}
         </div>

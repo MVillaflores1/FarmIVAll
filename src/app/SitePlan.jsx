@@ -7,7 +7,7 @@ import {
 } from '@fluentui/react-components';
 import {
   ArrowUndoRegular, ArrowRedoRegular, RulerRegular, LayerRegular, EyeRegular, ArrowRotateClockwiseRegular, ArrowRotateCounterclockwiseRegular, CopyRegular,
-  LockClosedRegular, LockOpenRegular, DeleteRegular, ChevronDownRegular, OpenRegular, AddRegular,
+  LockClosedRegular, LockOpenRegular, DeleteRegular, ChevronDownRegular, OpenRegular, AddRegular, DismissRegular, ZoomFitRegular,
 } from '@fluentui/react-icons';
 import { MANGO } from './theme.js';
 
@@ -29,6 +29,13 @@ export function SitePlan({ visible, frame, proj, openStructure, addStructure }) 
     const h = (e) => { if (e.origin === location.origin && e.data?.type === 'farmivall:state') setSt(e.data); };
     addEventListener('message', h); return () => removeEventListener('message', h);
   }, []);
+  // Esc clears the selection, also when the keyboard focus is outside the map.
+  useEffect(() => {
+    if (!visible) return undefined;
+    const k = (e) => { if (e.key === 'Escape' && !document.querySelector('[role=dialog],[role=menu],[role=listbox]')) cmd('deselect'); };
+    addEventListener('keydown', k, true); return () => removeEventListener('keydown', k, true);
+  }, [visible]);
+  const wholeFarm = () => { cmd('deselect'); setViewName('farm'); cmd('view', { name: 'farm' }); };
   useEffect(() => { if (visible) { cmd('hello'); const t = setTimeout(() => cmd('hello'), 300); return () => clearTimeout(t); } }, [visible]);
 
   const groups = useMemo(() => {
@@ -47,6 +54,7 @@ export function SitePlan({ visible, frame, proj, openStructure, addStructure }) 
           <MenuTrigger disableButtonEnhancement><ToolbarButton icon={<EyeRegular />}>{VIEWS.find((v) => v[0] === viewName)[1]}<ChevronDownRegular style={{ marginLeft: 6 }} /></ToolbarButton></MenuTrigger>
           <MenuPopover><MenuList>{VIEWS.map(([k, l]) => <MenuItem key={k} onClick={() => { setViewName(k); cmd('view', { name: k }); }}>{l}</MenuItem>)}</MenuList></MenuPopover>
         </Menu>
+        <Tooltip content="Deselect and show the whole farm" relationship="description"><ToolbarButton icon={<ZoomFitRegular />} onClick={wholeFarm}>Reset view</ToolbarButton></Tooltip>
         <Menu checkedValues={{ layers: LAYERS.filter(([k]) => st.layers[k]).map(([k]) => k) }} onCheckedValueChange={(_, d) => {
           LAYERS.forEach(([k]) => { if (!!st.layers[k] !== d.checkedItems.includes(k)) cmd('layer', { id: k }); });
         }}>
@@ -93,7 +101,11 @@ export function SitePlan({ visible, frame, proj, openStructure, addStructure }) 
             <Button size="small" icon={<ArrowRotateCounterclockwiseRegular />} onClick={() => cmd('rotate', { deg: 15 })} aria-label="Rotate left" />
             <Button size="small" icon={<CopyRegular />} onClick={() => cmd('duplicate')}>Duplicate</Button>
             <Button size="small" icon={<DeleteRegular />} onClick={() => cmd('delete')}>Delete</Button>
-            <Button size="small" appearance="subtle" onClick={() => cmd('deselect')}>Clear</Button>
+            <Button size="small" appearance="subtle" onClick={() => cmd('deselect')}>Deselect</Button>
+          </div>}
+          {sel && <div style={{ position: 'absolute', left: 12, top: 12, display: 'flex', gap: 6, alignItems: 'center', padding: '4px 4px 4px 12px', borderRadius: 8, background: tokens.colorNeutralBackground1, boxShadow: tokens.shadow8 }}>
+            <Text weight="semibold">{sel.name}</Text>
+            <Button size="small" appearance="subtle" icon={<DismissRegular />} onClick={() => cmd('deselect')}>Deselect</Button>
           </div>}
         </div>
 
@@ -117,7 +129,10 @@ function Inspector({ i, cmd, colors, linked, openStructure, pane }) {
   return (
     <aside aria-label="Selected item" style={{ ...pane, borderLeft: `1px solid ${tokens.colorNeutralStroke2}` }}>
       <div style={{ padding: '16px 16px 10px' }}>
-        <Text size={500} weight="semibold" block>{i.name}</Text>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+          <Text size={500} weight="semibold" block style={{ flex: 1, minWidth: 0 }}>{i.name}</Text>
+          <Tooltip content="Deselect (Esc)" relationship="label"><Button appearance="subtle" icon={<DismissRegular />} onClick={() => cmd('deselect')} /></Tooltip>
+        </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
           <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{i.typeLabel}</Text>
           {i.locked && <Badge appearance="tint" color="warning" icon={<LockClosedRegular />}>Locked</Badge>}
