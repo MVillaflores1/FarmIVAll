@@ -216,3 +216,5 @@ export function drawEquipment(g, equipment, { L, W, H, clip = [], selId = null, 
     }
   });
 }
+
+export function saveProducts(list) { try { localStorage.setItem(PRODUCTS_KEY, JSON.stringify(list)); return true; } catch (e) { return false; } }

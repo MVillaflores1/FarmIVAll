@@ -5,7 +5,7 @@ import { Button, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Text
 import { AddRegular, DeleteRegular, PeopleRegular, BoxRegular, PlayRegular, SaveRegular } from '@fluentui/react-icons';
 import { quantities } from './FloorPlan.jsx';
 import { resolveDesign } from '../shared/design.js';
-import { equipTotals } from '../shared/equipment.js';
+import { equipTotals, storedProducts } from '../shared/equipment.js';
 import { designable } from './project.js';
 
 // Materials you have used before, with the unit and the last price you entered, so the next build sheet starts filled in.
@@ -61,9 +61,11 @@ export function BuildSheet({ st, edit, fx, setFx }) {
   const total = labor + material;
   const q = useMemo(() => (st.design?.rooms?.length ? quantities(st.design.rooms, st.dims.length, st.dims.width, st.design.wallH || 2.7, st.design.openings || [], st.design.walls || {}, st.mat?.walls) : null), [st]);
   const chg = (set, list, i, k, v) => { set(list.map((r, j) => (j === i ? { ...r, [k]: v } : r))); setDirty(true); };
+  // What is already known about a material: the last price entered, or the catalog product's price and maker.
+  const seed = (item) => { const prod = storedProducts().find((x) => x.name === item); return known[item]?.cost !== undefined && known[item].cost !== '' ? known[item] : prod ? { unit: known[item]?.unit || 'pcs', cost: prod.price ?? '', maker: [prod.brand, prod.model].filter(Boolean).join(' ') } : known[item]; };
   const addMat = (item, unit) => {
     // Hollow blocks: start from the floor plan's estimate when there is one.
-    const c = counted.find((x) => x[0] === item), k = known[item];
+    const c = counted.find((x) => x[0] === item), k = seed(item);
     setMats([...mats, { id: id(), item, unit: k?.unit || unit, qty: c ? c[2] : '', cost: k?.cost ?? '', maker: k?.maker || '' }]); setDirty(true);
   };
   const bought = mats.filter((m) => m.bought).length;
@@ -101,7 +103,7 @@ export function BuildSheet({ st, edit, fx, setFx }) {
         </div>
         {counted.length > 0 && <div style={{ background: tokens.colorNeutralBackground3, borderRadius: 8, padding: '8px 10px', margin: '4px 0 8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Text size={200} weight="semibold" style={{ flex: 1 }}>Counted from the design</Text>
-            <Button size="small" appearance="subtle" disabled={counted.every((c) => mats.some((m) => m.item === c[0]))} onClick={() => { const add = counted.filter((c) => !mats.some((m) => m.item === c[0])).map((c) => ({ id: id(), item: c[0], unit: known[c[0]]?.unit || c[1], qty: c[2], cost: known[c[0]]?.cost ?? '', maker: known[c[0]]?.maker || '' })); setMats([...mats, ...add]); setDirty(true); }}>Add all</Button></div>
+            <Button size="small" appearance="subtle" disabled={counted.every((c) => mats.some((m) => m.item === c[0]))} onClick={() => { const add = counted.filter((c) => !mats.some((m) => m.item === c[0])).map((c) => { const k = seed(c[0]); return { id: id(), item: c[0], unit: k?.unit || c[1], qty: c[2], cost: k?.cost ?? '', maker: k?.maker || '' }; }); setMats([...mats, ...add]); setDirty(true); }}>Add all</Button></div>
           {counted.map((c) => { const row = mats.find((m) => m.item === c[0]), off = row && n(row.qty) !== c[2]; return (
             <div key={c[0]} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto auto', gap: 10, alignItems: 'center', padding: '2px 0' }}>
               <Text size={200}>{c[0]} <span style={{ color: tokens.colorNeutralForeground3 }}>· {c[3]}</span></Text>

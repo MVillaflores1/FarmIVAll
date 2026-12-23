@@ -7,7 +7,7 @@ import {
 } from '@fluentui/react-components';
 import {
   GridRegular, MapRegular, BuildingRegular, BoardRegular, CalendarLtrRegular, MoneyRegular, CubeRegular, LibraryRegular, PeopleTeamRegular,
-  SettingsRegular, AddRegular, DismissRegular, NotebookRegular, DatabaseRegular, EditRegular, SearchRegular, WeatherSunnyRegular, PeopleRegular, HistoryRegular, WarningRegular, ChevronRightRegular, ArrowRightRegular, ClockRegular,
+  SettingsRegular, AddRegular, DismissRegular, NotebookRegular, DatabaseRegular, EditRegular, SearchRegular, WeatherSunnyRegular, PeopleRegular, HistoryRegular, WarningRegular, ChevronRightRegular, ArrowRightRegular, ClockRegular, BoxRegular,
 } from '@fluentui/react-icons';
 import { Silhouette } from './Silhouette.jsx';
 import { StructureWizard } from './StructureWizard.jsx';
@@ -15,6 +15,7 @@ import { FloorPlan } from './FloorPlan.jsx';
 import { SitePlan } from './SitePlan.jsx';
 import { BuildSheet } from './BuildSheet.jsx';
 import { SaveFarm } from './SaveFarm.jsx';
+import { Products } from './Products.jsx';
 import { StructurePage, Thumb, stagesOf } from './StructurePage.jsx';
 import { ringArea, fmtArea } from './data.js';
 import { PHASES, STATUSES, STATUS_COLOR, TASK_COLS, MATERIALS, library, loadProject, saveProject, queueForPlanner, queueRemoval, designable, money, size } from './project.js';
@@ -23,7 +24,7 @@ import { MANGO } from './theme.js';
 const NAV = [
   ['Build', [['overview', 'Overview', GridRegular], ['site', 'Site plan', MapRegular], ['structures', 'Structures', BuildingRegular],
     ['tasks', 'Tasks', BoardRegular], ['schedule', 'Schedule', CalendarLtrRegular], ['log', 'Daily log', NotebookRegular], ['budget', 'Budget', MoneyRegular]]],
-  ['Farm', [['library', 'Structure library', LibraryRegular], ['apps', 'Apps', CubeRegular], ['data', 'Data', DatabaseRegular]]],
+  ['Farm', [['library', 'Structure library', LibraryRegular], ['products', 'Products', BoxRegular], ['apps', 'Apps', CubeRegular], ['data', 'Data', DatabaseRegular]]],
 ];
 const PAGE_NAME = { ...Object.fromEntries(NAV.flatMap(([, l]) => l.map(([k, n]) => [k, n]))), design: 'Design', structure: 'Structure' };
 const DAY = 86400000;
@@ -144,6 +145,7 @@ export function FarmApp({ farm }) {
           onBack={() => setPage('structures')} openDesign={(id) => { setDesignId(id); setPage('design'); }} showOnPlan={() => setPage('site')}
           addTask={(id) => setTaskDlg({ structure: id })} editTask={(t) => setTaskDlg(t)} duplicate={() => duplicateStructure(current)} remove={() => removeStructure(current)} />}
         {page === 'library' && <Library {...props} />}
+        {page === 'products' && <Products s={s} />}
         {page === 'structures' && <Structures {...props} />}
         {page === 'tasks' && <Tasks {...props} />}
         {page === 'schedule' && <Schedule {...props} />}
