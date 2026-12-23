@@ -3,14 +3,15 @@
 import { TYPES } from '../catalog.js';
 import { WALLS, ROOFS } from '../editor/editor.js';
 
-export function startBridge({ editor, world, view, focusItem, clickEl, layers, measureOn, statusOf, phaseOf }) {
+export function startBridge({ editor, world, view, focusItem, clickEl, layers, measureOn, syncDesigns }) {
   const post = (msg) => parent.postMessage(msg, location.origin);
   const pick = (i) => {
     const t = TYPES[i.type];
     const dims = Object.fromEntries(Object.entries(i.dims || {}).filter(([, v]) => typeof v === 'number'));
     return { id: i.id, type: i.type, typeLabel: t.label, group: t.group, name: world.nameOf(i), status: i.status || '', phase: i.phase || '',
       x: +i.x.toFixed(2), n: +(-i.z).toFixed(2), ry: Math.round(i.ry || 0), dims, locked: !!i.locked, notes: i.notes || '', cost: i.cost ?? '',
-      paint: !!t.paint, wallColor: i.wallColor || '', roofColor: i.roofColor || '' };
+      structureId: i.structureId || '', designed: !!i._fp,
+      paint: !!t.paint && !i._fp, wallColor: i.wallColor || '', roofColor: i.roofColor || '' };
   };
   let t = 0;
   const send = () => {
@@ -28,6 +29,7 @@ export function startBridge({ editor, world, view, focusItem, clickEl, layers, m
       case 'hello': dispatchEvent(new Event('resize')); break;
       case 'select': { const i = world.items.get(d.id); if (i) { editor.select([i]); if (d.focus) focusItem(i); } break; }
       case 'deselect': editor.select([]); break;
+      case 'designs': if (syncDesigns?.()) editor.select(editor.items); break;
       case 'view': view(d.name); break;
       case 'layer': clickEl(d.id); break;
       case 'measure': clickEl('tMeasure'); break;

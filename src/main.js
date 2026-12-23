@@ -27,6 +27,7 @@ import { renderSitePlan, buildingDrawing, svgToPng } from './plan/exporter.js';
 import { production } from './plan/production.js';
 import { farmRecord, starterItems, EMBED, FARM_ID } from './prototype/farmContext.js';
 import { startBridge } from './prototype/bridge.js';
+import { startDesigns } from './prototype/designs.js';
 let bridgeSend = null;
 import { getDownloads, listScenarios, saveScenario, loadScenario, deleteScenario } from './editor/storage.js';
 import { createTerrain } from './site/terrain.js';
@@ -68,13 +69,14 @@ const protoFarm = farmRecord();
 if (protoFarm && !draft) settings.boundary = protoFarm.ring;
 const startLayout = () => (protoFarm ? starterItems(protoFarm) : null) || (Array.isArray(savedLayout) ? savedLayout : null) || defaultLayout();
 world.load(draft?.items || startLayout());
-
-const houseItems = () => world.list('broilerHouse');
+const allHouses = () => world.list('broilerHouse');
+// Houses drawn with the stock model (fans, airflow, curtains). Houses drawn from a Structures design have no such parts.
+const houseItems = () => allHouses().filter((i) => i.handle);
 const houses = () => houseItems().map((i) => i.handle);
 
 // ---------- facts ----------
 function facts() {
-  const n = houseItems().length;
+  const n = allHouses().length;
   const count = (t) => world.list(t).length;
   const rows = [
     ['Farm', (() => { const a = ringArea(site.ring); return `${(a / 4046.86).toFixed(1)} acres (${(a / 10000).toFixed(1)} ha)`; })()],
@@ -539,8 +541,9 @@ setTimeout(placeQueued, 800);
 if (EMBED) setTimeout(() => {   // after the whole module has run
   setMode(true);
   const pressed = (id) => document.getElementById(id)?.getAttribute('aria-pressed') === 'true';
+  const syncDesigns = startDesigns(world);   // buildings are drawn from their Structures design
   bridgeSend = startBridge({
-    editor, world, view, focusItem, clickEl: (id) => document.getElementById(id)?.click(),
+    editor, world, view, focusItem, syncDesigns, clickEl: (id) => document.getElementById(id)?.click(),
     layers: () => ({ tSat: pressed('tSat'), tZones: pressed('tZones'), tTags: pressed('tTags'), tTerrain: pressed('tTerrain'), tContours: pressed('tContours') }),
     measureOn: () => pressed('tMeasure'),
   });
@@ -747,7 +750,7 @@ const TANK_M3 = Math.PI * 1.8 * 1.8 * 2.6;      // the tank drawn on the plan
 function renderLivestock() {
   const z = settings.sizing, fmtN = (n, d = 0) => n.toLocaleString(undefined, { maximumFractionDigits: d });
   document.querySelectorAll('#sizingIn input').forEach((i) => (i.value = z[i.dataset.sz]));
-  const houses = houseItems().filter((i) => statusOf(i) !== 'idea');
+  const houses = allHouses().filter((i) => statusOf(i) !== 'idea');
   const sumDim = (types, k) => world.list().filter((i) => types.includes(i.type) && statusOf(i) !== 'idea').reduce((t, i) => t + (+i.dims?.[k] || 0), 0);
   const birds = houses.length * FLOCK.heads, pigs = sumDim(['piggery'], 'heads'), cattle = sumDim(['corral', 'paddock'], 'heads');
   $('heads').innerHTML = `<dt>Broilers</dt><dd>${fmtN(birds)} (${houses.length} houses)</dd><dt>Pigs</dt><dd>${fmtN(pigs)}</dd><dt>Cattle</dt><dd>${fmtN(cattle)}</dd>`;
@@ -799,7 +802,7 @@ function renderCycle() {
   const z = settings.sizing, fmtN = (n, d = 0) => n.toLocaleString(undefined, { maximumFractionDigits: d });
   document.querySelectorAll('#cycleIn input').forEach((i) => (i.value = z[i.dataset.cy]));
   $('tStagger').setAttribute('aria-pressed', String(!!z.stagger));
-  const houses = houseItems().filter((i) => statusOf(i) !== 'idea');
+  const houses = allHouses().filter((i) => statusOf(i) !== 'idea');
   const n = houses.length;
   const { cycle, perYear, feedCycle, bagsCycle, yearBirds, yearLive, yearFeed, gap } = production(z, FLOCK.heads, n);
   $('cycleOut').innerHTML = n ? `<dt>Cycle length</dt><dd>${fmtN(cycle)} days · ${fmtN(perYear, 1)} flocks per house per year</dd>`
@@ -835,7 +838,7 @@ function flockColor(i) {
   return m == null ? 0x9aa3ab : m < 3 ? 0x18a058 : m < 6 ? 0xf2a400 : 0xd1355b;
 }
 function renderFlock() {
-  const hs = houseItems();
+  const hs = allHouses();
   const rows = hs.filter((h) => h.flockLog);
   $('flockTable').innerHTML = rows.length ? `<table class="cmp"><thead><tr><th>House</th><th>Day</th><th>Alive</th><th>Deaths</th><th>Mortality</th><th>Avg kg</th></tr></thead><tbody>`
     + rows.map((h) => { const f = h.flockLog, m = mortality(f); return `<tr><td>${esc(world.nameOf(h))}</td><td>${f.day ?? '—'}</td><td>${(f.alive ?? 0).toLocaleString()}</td><td>${(f.deaths ?? 0).toLocaleString()}</td><td>${m == null ? '—' : m.toFixed(1) + '%'}</td><td>${f.weight ?? '—'}</td></tr>`; }).join('')
@@ -846,7 +849,7 @@ $('flockFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
   const lines = (await f.text()).split(/\r?\n/).map((l) => l.split(/[,;\t]/).map((t) => t.trim())).filter((r) => r.length >= 2 && r[0]);
-  const hs = houseItems();
+  const hs = allHouses();
   const find = (key) => hs.find((h) => world.nameOf(h).toLowerCase() === key.toLowerCase()) || hs[parseInt(key, 10) - 1] || hs.find((h) => world.nameOf(h).replace(/\D/g, '') === key.replace(/\D/g, '') && key.replace(/\D/g, ''));
   let n = 0;
   editor.checkpoint();

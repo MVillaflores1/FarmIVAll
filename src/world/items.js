@@ -53,6 +53,7 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
   const items = new Map();
   let nextId = 1;
   let heightAt = () => 0;                     // ground height, set when terrain is on
+  let designOf = null;                        // (item, group) => { w, d, h, key } after drawing a structure's design, or null
 
   const dimsOf = (item) => ({ ...(TYPES[item.type].dims || {}), ...(item.dims || {}) });
 
@@ -65,15 +66,20 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     g.rotation.y = rad(item.ry || 0);
     root.add(g);
     g.updateMatrixWorld(true);
-    item.handle = T.build(g, item.dims, item) || null;
-    const [fw, fd] = T.footprint(item.dims);
+    // A building that has a design in the Structures tab is drawn from that design, not from the type's stock model.
+    const custom = designOf ? designOf(item, g) : null;
+    item._fp = custom ? [custom.w, custom.d] : null;
+    item._dkey = custom ? custom.key : '';
+    if (!custom) item.handle = T.build(g, item.dims, item) || null;
+    const TH = custom ? custom.h : T.height;
+    const [fw, fd] = custom ? item._fp : T.footprint(item.dims);
     const [ox, oz] = T.center ? T.center(item.dims) : [0, 0];
-    const hit = new THREE.Mesh(T.hitGeometry ? T.hitGeometry(item.dims) : new THREE.BoxGeometry(fw, T.height, fd), new THREE.MeshBasicMaterial({ visible: false }));
-    if (!T.hitGeometry) hit.position.set(ox, T.height / 2, oz);
+    const hit = new THREE.Mesh(T.hitGeometry && !custom ? T.hitGeometry(item.dims) : new THREE.BoxGeometry(fw, TH, fd), new THREE.MeshBasicMaterial({ visible: false }));
+    if (!T.hitGeometry || custom) hit.position.set(ox, TH / 2, oz);
     hit.userData.itemId = item.id;
     g.add(hit);
     const fx = fw / 2, fz = fd / 2;
-    const ring = T.outlinePts ? T.outlinePts(item.dims) : [[-fx, -fz], [fx, -fz], [fx, fz], [-fx, fz]];
+    const ring = T.outlinePts && !custom ? T.outlinePts(item.dims) : [[-fx, -fz], [fx, -fz], [fx, fz], [-fx, fz]];
     const outline = new (T.openOutline ? THREE.Line : THREE.LineLoop)(
       new THREE.BufferGeometry().setFromPoints(ring.map(([x, z]) => new THREE.Vector3(x, 0.38, z))),
       new THREE.LineBasicMaterial({ color: 0xffffff }),
@@ -82,7 +88,7 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     g.add(outline);
     // Translucent block used when the plan colors items by status or phase.
     if (T.noTint) { Object.assign(item, { group: g, hit, outline, tint: null }); return; }
-    const th = Math.max(T.height, 0.6);
+    const th = Math.max(TH, 0.6);
     const tint = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.4, th, fd + 0.4),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.35, depthWrite: false }));
     tint.position.set(ox, th / 2, oz);
@@ -115,6 +121,7 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     },
     remove(id) { const it = items.get(id); if (!it) return; unbuild(it); items.delete(id); },
     rebuild(item) { unbuild(item); build(item); },
+    setDesignSource(fn) { designOf = fn; },
     move(item) {
       if (TYPES[item.type].pooled) { pool.set(item.slot, item); return; }
       item.group.position.set(item.x, heightAt(item.x, item.z), item.z);
@@ -139,7 +146,7 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
         if (wallColor) o.wallColor = wallColor;
         if (roofColor) o.roofColor = roofColor;
         // Plan, schedule and other per-item fields added by later features.
-        ['start', 'days', 'after', 'progress', 'photos', 'design', 'heads', 'flockLog'].forEach((k) => { if (extra[k] != null && extra[k] !== '') o[k] = extra[k]; });
+        ['start', 'days', 'after', 'progress', 'photos', 'design', 'heads', 'flockLog', 'structureId'].forEach((k) => { if (extra[k] != null && extra[k] !== '') o[k] = extra[k]; });
         return o;
       });
     },
@@ -157,9 +164,9 @@ export function createWorld(scene, { treeCapacity = 3000 } = {}) {
     // World-space [x, z] corners of an item's footprint.
     corners(item) {
       const T = TYPES[item.type], d = dimsOf(item);
-      const [fw, fd] = T.footprint(d);
+      const [fw, fd] = item._fp || T.footprint(d);
       const a = rad(item.ry || 0), c = Math.cos(a), s = Math.sin(a);
-      const local = T.outlinePts ? T.outlinePts(d) : [[-fw / 2, -fd / 2], [fw / 2, -fd / 2], [fw / 2, fd / 2], [-fw / 2, fd / 2]];
+      const local = T.outlinePts && !item._fp ? T.outlinePts(d) : [[-fw / 2, -fd / 2], [fw / 2, -fd / 2], [fw / 2, fd / 2], [-fw / 2, fd / 2]];
       return local.map(([x, z]) => [item.x + x * c + z * s, item.z - x * s + z * c]);
     },
     nameOf: (item) => item.name || TYPES[item.type].label,

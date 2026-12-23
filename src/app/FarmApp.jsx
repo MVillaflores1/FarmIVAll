@@ -126,7 +126,8 @@ export function FarmApp({ farm }) {
         {page === 'apps' && <Apps {...props} />}
         {page === 'data' && <Data {...props} />}
         {/* The site plan stays mounted so switching pages doesn't reload the 3D map. */}
-        <SitePlan visible={page === 'site'} frame={frame} proj={proj} openStructure={(id) => setOpenId(id)} addStructure={() => setWizard(true)} />
+        <SitePlan visible={page === 'site'} frame={frame} proj={proj} openStructure={(id) => setOpenId(id)} addStructure={() => setWizard(true)} openDesign={(id) => { setDesignId(id); setPage('design'); }}
+          placeOnMap={(x) => { queueForPlanner(farm.id, x); frame.current?.contentWindow?.postMessage({ type: 'farmivall:place-queued' }, location.origin); }} />
         </div>
       </main>
       <CommandMenu open={cmd} close={() => setCmd(false)} go={setPage} structures={proj.structures} openSt={setOpenId}

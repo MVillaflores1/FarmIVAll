@@ -10,6 +10,7 @@ import {
   LockClosedRegular, LockOpenRegular, DeleteRegular, ChevronDownRegular, OpenRegular, AddRegular, DismissRegular, ZoomFitRegular,
 } from '@fluentui/react-icons';
 import { MANGO } from './theme.js';
+import { structureOf } from '../shared/design.js';
 
 const STATUS = [['existing', 'Existing'], ['building', 'Under construction'], ['planned', 'Planned'], ['idea', 'Idea']];
 const STATUS_DOT = { existing: '#7b8794', building: '#f2a400', planned: '#1f6fd1', idea: '#a259d9' };
@@ -17,7 +18,7 @@ const DIM_LABEL = { w: 'Length (m)', d: 'Width (m)', h: 'Height (m)', length: 'L
 const VIEWS = [['farm', 'Whole farm, 3D'], ['top', 'Top-down plan']];
 const LAYERS = [['tSat', 'Satellite photo'], ['tZones', 'Zones and labels'], ['tTerrain', 'Terrain relief'], ['tContours', 'Contour lines']];
 
-export function SitePlan({ visible, frame, proj, openStructure, addStructure }) {
+export function SitePlan({ visible, frame, proj, openStructure, addStructure, openDesign, placeOnMap }) {
   const [st, setSt] = useState({ items: [], selection: [], layers: {}, colors: { walls: [], roofs: [] } });
   const [q, setQ] = useState('');
   const [viewName, setViewName] = useState('farm');
@@ -44,7 +45,11 @@ export function SitePlan({ visible, frame, proj, openStructure, addStructure }) 
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [st.items, q]);
   const sel = st.selection.length === 1 ? st.items.find((i) => i.id === st.selection[0]) : null;
-  const linked = sel && proj.structures.find((x) => x.name.toLowerCase() === sel.name.toLowerCase());
+  const linked = sel && structureOf(sel, proj.structures);
+  // Tell the map when structures change, so buildings redraw from their design.
+  useEffect(() => { cmd('designs'); }, [proj.structures, st.items.length]);
+  // Structures that have no item on the map yet.
+  const unplaced = useMemo(() => { const used = new Set(st.items.map((i) => structureOf(i, proj.structures)?.id).filter(Boolean)); return st.items.length ? proj.structures.filter((x) => !used.has(x.id)) : []; }, [proj.structures, st.items]);
   const pane = { background: tokens.colorNeutralBackground1, overflowY: 'auto', minHeight: 0 };
 
   return (
@@ -71,7 +76,7 @@ export function SitePlan({ visible, frame, proj, openStructure, addStructure }) 
       <div style={{ display: 'grid', gridTemplateColumns: `264px minmax(0, 1fr) ${sel ? 320 : 0}px`, minHeight: 0 }}>
         <aside aria-label="Items on the map" style={{ ...pane, borderRight: `1px solid ${tokens.colorNeutralStroke2}`, display: 'flex', flexDirection: 'column' }}>
           <div style={{ padding: 12 }}><SearchBox placeholder="Find on map" value={q} onChange={(_, d) => setQ(d.value)} style={{ width: '100%', maxWidth: 'none' }} /></div>
-          <Tree aria-label="Map items" defaultOpenItems={['Poultry', 'Buildings']} style={{ padding: '0 6px 12px' }}>
+          <Tree aria-label="Map items" defaultOpenItems={['Poultry', 'Buildings']} style={{ padding: '0 6px 12px', flex: 1, minHeight: 80, overflowY: 'auto' }}>
             {groups.map(([g, list]) => (
               <TreeItem key={g} itemType="branch" value={g}>
                 <TreeItemLayout aside={<Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>{list.length}</Text>}><Text weight="semibold">{g}</Text></TreeItemLayout>
@@ -87,7 +92,17 @@ export function SitePlan({ visible, frame, proj, openStructure, addStructure }) 
               </TreeItem>
             ))}
           </Tree>
-          <div style={{ marginTop: 'auto', padding: 12, borderTop: `1px solid ${tokens.colorNeutralStroke2}` }}>
+          {unplaced.length > 0 && <div style={{ padding: '10px 12px', borderTop: `1px solid ${tokens.colorNeutralStroke2}` }}>
+            <Text weight="semibold" block>Not on the map yet</Text>
+            <Text size={200} block style={{ color: tokens.colorNeutralForeground3, margin: '2px 0 6px' }}>Structures from the Structures tab. Place one, then drag it into position.</Text>
+            {unplaced.map((x) => (
+              <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 0' }}>
+                <Text style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.name}</Text>
+                <Button size="small" onClick={() => placeOnMap(x)}>Place</Button>
+              </div>
+            ))}
+          </div>}
+          <div style={{ marginTop: unplaced.length ? 0 : 'auto', padding: 12, borderTop: `1px solid ${tokens.colorNeutralStroke2}` }}>
             <Button appearance="primary" icon={<AddRegular />} style={{ width: '100%' }} onClick={addStructure}>Add structure</Button>
           </div>
         </aside>
@@ -109,13 +124,13 @@ export function SitePlan({ visible, frame, proj, openStructure, addStructure }) 
           </div>}
         </div>
 
-        {sel && <Inspector key={sel.id} i={sel} cmd={cmd} colors={st.colors} linked={linked} openStructure={openStructure} pane={pane} />}
+        {sel && <Inspector key={sel.id} i={sel} cmd={cmd} colors={st.colors} linked={linked} openStructure={openStructure} openDesign={openDesign} pane={pane} />}
       </div>
     </div>
   );
 }
 
-function Inspector({ i, cmd, colors, linked, openStructure, pane }) {
+function Inspector({ i, cmd, colors, linked, openStructure, openDesign, pane }) {
   const [name, setName] = useState(i.name);
   const [notes, setNotes] = useState(i.notes);
   useEffect(() => { setName(i.name); setNotes(i.notes); }, [i.name, i.notes]);
@@ -146,7 +161,7 @@ function Inspector({ i, cmd, colors, linked, openStructure, pane }) {
           <Tooltip content="Delete" relationship="label"><ToolbarButton icon={<DeleteRegular />} onClick={() => cmd('delete')} /></Tooltip>
         </Toolbar>
       </div>
-      <Accordion multiple collapsible defaultOpenItems={['details']}>
+      <Accordion multiple collapsible defaultOpenItems={['details', 'design']}>
         <AccordionItem value="details"><AccordionHeader expandIconPosition="end">Details</AccordionHeader>
           <AccordionPanel style={{ display: 'grid', gap: 10, paddingBottom: 12 }}>
             <Field label="Name"><Input value={name} onChange={(_, d) => setName(d.value)} onBlur={() => name.trim() && name !== i.name && cmd('set', { key: 'name', value: name.trim() })} /></Field>
@@ -166,7 +181,12 @@ function Inspector({ i, cmd, colors, linked, openStructure, pane }) {
             <Field label="North (m)"><SpinButton value={i.n} step={0.5} disabled={i.locked} onChange={(_, d) => cmd('place', { e: i.x, n: num(d), r: i.ry })} /></Field>
             <Field label="Turn (°)"><SpinButton value={i.ry} step={15} disabled={i.locked} onChange={(_, d) => cmd('place', { e: i.x, n: i.n, r: num(d) })} /></Field>
           </AccordionPanel></AccordionItem>
-        {Object.keys(i.dims).length > 0 && <AccordionItem value="size"><AccordionHeader expandIconPosition="end">Size</AccordionHeader>
+        {i.designed && linked && <AccordionItem value="design"><AccordionHeader expandIconPosition="end">Design</AccordionHeader>
+          <AccordionPanel style={{ display: 'grid', gap: 8, paddingBottom: 12 }}>
+            <Text size={300}>{linked.dims.length} × {linked.dims.width} m. Drawn from this structure’s design, so its size, walls, doors, windows and roof are changed there.</Text>
+            <Button appearance="primary" icon={<OpenRegular />} onClick={() => openDesign(linked.id)}>Edit design</Button>
+          </AccordionPanel></AccordionItem>}
+        {!i.designed && Object.keys(i.dims).length > 0 && <AccordionItem value="size"><AccordionHeader expandIconPosition="end">Size</AccordionHeader>
           <AccordionPanel style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingBottom: 12 }}>
             {Object.entries(i.dims).map(([k, v]) => <Field key={k} label={DIM_LABEL[k] || k}><SpinButton value={v} step={k === 'heads' || k === 'pens' ? 1 : 0.5} min={0} onChange={(_, d) => cmd('dim', { key: k, value: num(d) })} /></Field>)}
           </AccordionPanel></AccordionItem>}
