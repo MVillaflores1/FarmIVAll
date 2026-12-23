@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
-  Badge, Button, Dropdown, Field, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Option, Slider, SpinButton, Switch, Tab, TabList, Text, Title2,
+  Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Option, Slider, SpinButton, Switch, Tab, TabList, Text, Title2,
   ToggleButton, Tooltip, tokens,
 } from '@fluentui/react-components';
 import {
@@ -14,6 +14,7 @@ import {
 } from '@fluentui/react-icons';
 import { MANGO } from './theme.js';
 import { MATERIALS } from './project.js';
+import { planBroiler, layoutBroiler } from '../shared/autoEquip.js';
 import { CATALOG, SYSTEMS, defOf, colorOf, isLine, sized, lineLen, newId, equipTotals, storedProducts } from '../shared/equipment.js';
 import { ROOMS, T, DOOR_H, SILL, WIN_H, oH, oSill, outdoor, roomSides, absOpening, wallKey, wv, wallKind, wallHt, wallTh, ROOF0, FLOOR0, onSide, buildDesignModel, resolveDesign, autoOpenings } from '../shared/design.js';
 export { ROOMS, absOpening, wallKind, autoOpenings };
@@ -117,6 +118,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
   const [equipKey, setEquipKey] = useState(null);
   const [lineA, setLineA] = useState(null);           // first point of a pipe, wire or feeder run being drawn
   const [showEq, setShowEq] = useState(true);
+  const [autoDlg, setAutoDlg] = useState(false);
   const products = useMemo(() => storedProducts(), []);
   const [roofP, setRoofP] = useState(d0.roofP);
   const [floorP, setFloorP] = useState(d0.floorP);
@@ -430,6 +432,8 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
                 <MenuPopover><MenuList style={{ maxHeight: 420, overflowY: 'auto' }}>{items.map((c) => <MenuItem key={c.key} secondaryContent={isLine(c) ? 'run' : c.mount} onClick={() => { setEquipKey(c.key); setLineA(null); setTool('equip'); setShowEq(true); }}>{c.label}</MenuItem>)}</MenuList></MenuPopover></Menu>))}
           </MenuList></MenuPopover>
         </Menu>
+        {st.type === 'broilerHouse' && <Tooltip content="Lay out feeder and drinker lines, lights, fans and services for this flock" relationship="description">
+          <Button size="small" appearance="subtle" icon={<WandRegular />} onClick={() => setAutoDlg(true)}>Lay out equipment</Button></Tooltip>}
         <span style={{ width: 1, alignSelf: 'stretch', margin: '4px 6px', background: tokens.colorNeutralStroke2 }} />
         <Tooltip content="Undo (Ctrl+Z)" relationship="label"><Button size="small" appearance="subtle" icon={<ArrowUndoRegular />} disabled={!hist.current.u.length} onClick={undo} /></Tooltip>
         <Tooltip content="Redo (Ctrl+Shift+Z)" relationship="label"><Button size="small" appearance="subtle" icon={<ArrowRedoRegular />} disabled={!hist.current.r.length} onClick={redo} /></Tooltip>
@@ -691,7 +695,45 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
           </>; })()}
         </aside>
       </div>
+      {autoDlg && <AutoEquipDialog L={L} W={W} st={st} has={equip.filter((e) => e.auto).length} close={() => setAutoDlg(false)}
+        apply={(items) => { mark(); setEquip([...equip.filter((e) => !e.auto), ...items]); setShowEq(true); setSel(null); setAutoDlg(false); }} />}
     </div>
+  );
+}
+
+// Works out a standard equipment layout for a broiler house and lets the user adjust it before it is placed.
+function AutoEquipDialog({ L, W, st, has, close, apply }) {
+  const heads = +st.spec?.heads || +String(st.capacity || '').replace(/[^0-9]/g, '') || 2000, young = /^Up to/.test(st.spec?.stage || '');
+  const plan = useMemo(() => planBroiler({ L, W, heads, young }), [L, W, heads, young]);
+  const [o, setO] = useState({ feedLines: plan.feedLines, drinkLines: plan.drinkLines, lightGap: plan.lightGap, fans: plan.fans, inlets: true, services: true });
+  const num = (k, min, max, step = 1) => <SpinButton value={o[k]} min={min} max={max} step={step} onChange={(_, d) => { const v = +(d.value ?? d.displayValue); if (Number.isFinite(v)) setO({ ...o, [k]: Math.min(max, Math.max(min, v)) }); }} style={{ width: 110 }} />;
+  const pans = o.feedLines * plan.perLine, water = +(o.drinkLines * plan.run).toFixed(1), lights = o.lightGap > 0 ? Math.max(1, Math.round(L / o.lightGap)) * Math.max(1, Math.round(W / o.lightGap)) : 0;
+  const ok = (good) => <Text size={200} style={{ color: good ? tokens.colorPaletteGreenForeground1 : tokens.colorPaletteDarkOrangeForeground1 }}>{good ? 'Meets the minimum' : 'Below the minimum'}</Text>;
+  const row = (label, input, detail, verdict) => (
+    <div style={{ display: 'grid', gridTemplateColumns: '150px 120px 1fr', gap: 12, alignItems: 'center', padding: '8px 0', borderBottom: `1px solid ${tokens.colorNeutralStroke3}` }}>
+      <Text weight="semibold">{label}</Text>{input}<div><Text size={200} block style={{ color: tokens.colorNeutralForeground2 }}>{detail}</Text>{verdict}</div>
+    </div>
+  );
+  return (
+    <Dialog open onOpenChange={(_, v) => !v.open && close()}>
+      <DialogSurface style={{ maxWidth: 720 }}><DialogBody>
+        <DialogTitle>Lay out equipment for {heads.toLocaleString()} birds</DialogTitle>
+        <DialogContent>
+          <Text block size={300} style={{ marginBottom: 6 }}>A first layout for a {L} × {W} m house{young ? ', birds up to 4 weeks' : ''}. Adjust the numbers, then place it. Everything stays editable afterwards.</Text>
+          {row('Feeder lines', num('feedLines', 0, 12), `${pans} pans at one every 0.75 m. The standard asks for ${plan.pans} (${young ? 4 : 5} round feeders per 100 birds).`, ok(pans >= plan.pans))}
+          {row('Drinker lines', num('drinkLines', 0, 12), `${water} m of drinker line. The standard asks for ${plan.waterM} m (${young ? 2.5 : 4} m per 100 birds) and no bird more than 3 m from water.`, ok(water >= plan.waterM && o.drinkLines >= Math.ceil(W / 6)))}
+          {row('Light spacing (m)', num('lightGap', 0, 10, 0.5), `${lights} lights on an even grid. The standard asks for 200 lux at floor level; the spacing that gives it depends on your lamp, so this is a starting point.`)}
+          {row('Fans', num('fans', 0, 12), 'On the far end wall, with air inlets facing them. The standard gives no fan count; set it from your fan’s rated airflow and your supplier’s advice.')}
+          <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', padding: '10px 0 2px' }}>
+            <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}><input type="checkbox" checked={o.inlets} onChange={(e) => setO({ ...o, inlets: e.target.checked })} />Air inlets opposite the fans</label>
+            <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}><input type="checkbox" checked={o.services} onChange={(e) => setO({ ...o, services: e.target.checked })} />Panel, switches and water header at the entrance</label>
+          </div>
+          <Text block size={200} style={{ color: tokens.colorNeutralForeground3, marginTop: 8 }}>Minimums from PAES 402:2001, Housing for Broiler Production (Tables 3 and 4, Sections 8.3 to 8.6). Pan spacing, light spacing and fan count are not in the standard. These are planning figures; confirm with your builder and equipment supplier.</Text>
+          {has > 0 && <Text block size={200} style={{ marginTop: 8 }}>This replaces the {has} items placed by the last layout. Equipment you added yourself is kept.</Text>}
+        </DialogContent>
+        <DialogActions><Button onClick={close}>Cancel</Button><Button appearance="primary" onClick={() => apply(layoutBroiler({ L, W }, o))}>Place equipment</Button></DialogActions>
+      </DialogBody></DialogSurface>
+    </Dialog>
   );
 }
 
