@@ -179,8 +179,10 @@ export function equipTotals(equipment = [], products = storedProducts()) {
 export function drawEquipment(g, equipment, { L, W, H, clip = [], selId = null, products = storedProducts() }) {
   const ox = -L / 2, oz = -W / 2, mats = new Map();
   const M = (hex, extra) => { const k = hex + JSON.stringify(extra || ''); if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.75, clippingPlanes: clip, ...extra })); return mats.get(k); };
-  const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); return m; };
+  let cur = null;   // every mesh carries its item's id, so a click or drag in 3D knows what it hit
+  const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.userData.eq = cur; g.add(m); return m; };
   equipment.forEach((it) => {
+    cur = it.id;
     const def = defOf(it.key, products); if (!def) return;
     const on = it.id === selId, col = on ? '#e8a317' : colorOf(def), mat = M(col);
     if (isLine(def)) {
@@ -198,7 +200,7 @@ export function drawEquipment(g, equipment, { L, W, H, clip = [], selId = null, 
       case 'cyl': part(new THREE.CylinderGeometry(s.w / 2, s.w / 2, s.h, 20), mat, 0, s.h / 2, 0); break;
       case 'bulb': part(new THREE.SphereGeometry(s.w / 2, 12, 8), on ? mat : M('#fde68a', { emissive: '#fbbf24', emissiveIntensity: 0.6 }), 0, s.h / 2, 0); break;
       case 'pole': part(new THREE.CylinderGeometry(0.05, 0.07, s.h, 8), metal, 0, s.h / 2, 0); part(new THREE.BoxGeometry(0.6, 0.08, 0.25), mat, 0.25, s.h, 0); break;
-      case 'ring': { const m = part(new THREE.CylinderGeometry(s.w / 2, s.w / 2, s.h, 28, 1, true), M(col, { side: THREE.DoubleSide }), 0, s.h / 2, 0); m.userData.skip = true; break; }
+      case 'ring': part(new THREE.CylinderGeometry(s.w / 2, s.w / 2, s.h, 28, 1, true), M(col, { side: THREE.DoubleSide }), 0, s.h / 2, 0); break;
       case 'fan': {
         part(new THREE.BoxGeometry(s.w, s.h, s.d), M(on ? col : '#cfd6da', { metalness: 0.3 }), 0, s.h / 2, 0);
         const hg = new THREE.CylinderGeometry(Math.min(s.w, s.h) * 0.42, Math.min(s.w, s.h) * 0.42, s.d + 0.04, 18); hg.rotateX(Math.PI / 2); part(hg, mat, 0, s.h / 2, 0); break;

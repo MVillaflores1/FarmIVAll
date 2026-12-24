@@ -412,6 +412,16 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
       </g>
     );
   };
+  const equipMenu = (
+        <Menu>
+          <MenuTrigger disableButtonEnhancement><ToggleButton size="small" appearance="subtle" checked={tool === 'equip'} icon={<AddRegular />} title="Add equipment: fans, lights, sockets, pipes, feeders, furniture">Equipment</ToggleButton></MenuTrigger>
+          <MenuPopover><MenuList>
+            {[...(products.length ? [['My products', products.map((x) => defOf(x.id, products))]] : []), ...Object.keys(SYSTEMS).map((sys) => [sys, CATALOG.filter((c) => c.sys === sys)])].map(([sys, items]) => (
+              <Menu key={sys}><MenuTrigger disableButtonEnhancement><MenuItem>{sys}</MenuItem></MenuTrigger>
+                <MenuPopover><MenuList style={{ maxHeight: 420, overflowY: 'auto' }}>{items.map((c) => <MenuItem key={c.key} secondaryContent={isLine(c) ? 'run' : c.mount} onClick={() => { setEquipKey(c.key); setLineA(null); setTool('equip'); setShowEq(true); }}>{c.label}</MenuItem>)}</MenuList></MenuPopover></Menu>))}
+          </MenuList></MenuPopover>
+        </Menu>
+  );
   const cur = { select: 'default', room: 'crosshair', door: 'copy', window: 'copy', equip: 'copy', measure: 'crosshair', pan: 'grab' }[tool];
   const zoom = Math.round(((L + 3.4) * K / vb.w) * 100);
   const mEnd = meas && (meas.b || (cursor && [sn(cursor[0]), sn(cursor[1])]));
@@ -425,14 +435,7 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
           <MenuPopover><MenuList>{Object.keys(ROOMS).map((k) => <MenuItem key={k} onClick={() => { setDrawKind(k); setTool('room'); }}>{k}</MenuItem>)}</MenuList></MenuPopover>
         </Menu>
         {TOOLS.slice(1).map(([k, l, key, I]) => <Tooltip key={k} content={`${l} (${key})`} relationship="label"><ToggleButton size="small" appearance="subtle" checked={tool === k} icon={<I />} onClick={() => { setTool(k); if (k !== 'measure') setMeas(null); }}>{k === 'door' ? 'Door' : k === 'window' ? 'Window' : k === 'measure' ? 'Measure' : undefined}</ToggleButton></Tooltip>)}
-        <Menu>
-          <MenuTrigger disableButtonEnhancement><ToggleButton size="small" appearance="subtle" checked={tool === 'equip'} icon={<AddRegular />} title="Add equipment: fans, lights, sockets, pipes, feeders, furniture">Equipment</ToggleButton></MenuTrigger>
-          <MenuPopover><MenuList>
-            {[...(products.length ? [['My products', products.map((x) => defOf(x.id, products))]] : []), ...Object.keys(SYSTEMS).map((sys) => [sys, CATALOG.filter((c) => c.sys === sys)])].map(([sys, items]) => (
-              <Menu key={sys}><MenuTrigger disableButtonEnhancement><MenuItem>{sys}</MenuItem></MenuTrigger>
-                <MenuPopover><MenuList style={{ maxHeight: 420, overflowY: 'auto' }}>{items.map((c) => <MenuItem key={c.key} secondaryContent={isLine(c) ? 'run' : c.mount} onClick={() => { setEquipKey(c.key); setLineA(null); setTool('equip'); setShowEq(true); }}>{c.label}</MenuItem>)}</MenuList></MenuPopover></Menu>))}
-          </MenuList></MenuPopover>
-        </Menu>
+        {equipMenu}
         {st.type === 'broilerHouse' && <Tooltip content="Lay out feeder and drinker lines, lights, fans and services for this flock" relationship="description">
           <Button size="small" appearance="subtle" icon={<WandRegular />} onClick={() => setAutoDlg(true)}>Lay out equipment</Button></Tooltip>}
         <span style={{ width: 1, alignSelf: 'stretch', margin: '4px 6px', background: tokens.colorNeutralStroke2 }} />
@@ -668,7 +671,8 @@ export function FloorPlan({ st, onBack, onSave, embedded, onChange, extraLeft })
         <section style={{ minWidth: 0, minHeight: 0, display: 'grid', gridTemplateColumns: view === 'split' ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: view === 'split' ? 1 : 0, background: tokens.colorNeutralStroke2 }}>
           {view !== '3d' && sheet}
           {view !== 'plan' && <Preview rooms={shell ? [...rooms, { id: '__shell', kind: 'Storage', x: 0, y: 0, w: L, d: W }] : rooms} abs={abs} L={L} W={W} H={H} roof={roof}
-            tool={tool} setTool={setTool} sel={sel} onPlace={placeAt} onPick={pickAt} onPickRoof={() => setSel({ t: 'roof' })} walls={walls} defWall={defWall} roofP={roofP} floorP={floorP} snapProps={snapProps} equipment={showEq ? equip : []} />}
+            tool={tool} setTool={setTool} sel={sel} onPlace={placeAt} onPick={pickAt} onPickRoof={() => setSel({ t: 'roof' })} equipMenu={equipMenu} equipLabel={tool === 'equip' ? defOf(equipKey, products)?.label : ''} lineOpen={!!lineA} onPlaceEq={placeEquip} findEq={eqAt} onPickEq={(id) => setSel({ t: 'equip', id })} onDragEq={(id, o, dx, dy, first) => { if (first) mark();
+              setEquip((es) => es.map((it) => (it.id !== id ? it : o.pts ? { ...it, pts: o.pts.map(([x, y]) => [r2(x + sn(dx)), r2(y + sn(dy))]) } : { ...it, x: r2(Math.min(Math.max(0, sn(o.x + dx)), L)), y: r2(Math.min(Math.max(0, sn(o.y + dy)), W)) }))); }} walls={walls} defWall={defWall} roofP={roofP} floorP={floorP} snapProps={snapProps} equipment={showEq ? equip : []} />}
         </section>
 
         <aside style={{ borderLeft: `1px solid ${tokens.colorNeutralStroke2}`, background: tokens.colorNeutralBackground1, padding: 16, overflowY: 'auto' }}>
@@ -745,9 +749,9 @@ function AutoEquipDialog({ L, W, st, has, close, apply }) {
 
 // 3D model: walls with door and window openings, optional roof, standard views, two projections and a section cut.
 
-function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPick, onPickRoof, walls, defWall, roofP, floorP, snapProps, equipment }) {
+function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPick, onPickRoof, walls, defWall, roofP, floorP, snapProps, equipment, equipMenu, equipLabel, lineOpen, onPlaceEq, onPickEq, onDragEq, findEq }) {
   const host = useRef(null), three = useRef(null), live = useRef(null);
-  live.current = { tool, onPlace, onPick, onPickRoof, L, W };
+  live.current = { tool, onPlace, onPick, onPickRoof, L, W, equipment, onPlaceEq, onPickEq, onDragEq, findEq, selId: sel?.t === 'equip' ? sel.id : null };
   const [ortho, setOrtho] = useState(false);
   const [cut, setCut] = useState(100);
   const [active, setActive] = useState('iso');
@@ -772,20 +776,45 @@ function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPic
     three.current = t;
     const ro = new ResizeObserver(t.size); ro.observe(el); t.size();
     // A click (not a drag) on the model places a door or window, or selects what was clicked.
-    const ray = new THREE.Raycaster(); let start = null;
-    const pd = (e) => { start = [e.clientX, e.clientY]; };
+    const ray = new THREE.Raycaster(); let start = null, drag = null;
+    const aim = (e) => { const r = renderer.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), t.cam); };
+    const meshes = () => group.children.filter((o) => o.isMesh && !o.userData.skip);
+    // Press on a piece of equipment and drag to move it across the floor; the view stays still while you do.
+    const pd = (e) => {
+      start = [e.clientX, e.clientY]; drag = null;
+      const c = live.current; if (e.button !== 0 || c.tool !== 'select') return;
+      aim(e); const hit = ray.intersectObjects(meshes(), false).find((h) => h.point.y <= t.plane.constant + 0.01);
+      // The item under the pointer; for the selected item, anywhere over its footprint counts (open frames and thin tops are easy to miss).
+      const under = hit && c.findEq(hit.point.x + c.L / 2, hit.point.z + c.W / 2);
+      const id = hit?.object.userData.eq || (under && under.id === c.selId ? under.id : null), item = id && c.equipment.find((x) => x.id === id); if (!item) return;
+      drag = { id, o: JSON.parse(JSON.stringify(item)), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y), from: hit.point.clone(), moved: false };
+      controls.enabled = false; renderer.domElement.setPointerCapture?.(e.pointerId); c.onPickEq(id);
+    };
+    const pm = (e) => {
+      if (!drag || Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      aim(e); const p = ray.ray.intersectPlane(drag.plane, new THREE.Vector3()); if (!p) return;
+      live.current.onDragEq(drag.id, drag.o, p.x - drag.from.x, p.z - drag.from.z, !drag.moved); drag.moved = true;
+    };
     const pu = (e) => {
+      if (drag) { const was = drag; drag = null; controls.enabled = true; renderer.domElement.releasePointerCapture?.(e.pointerId); if (was.moved) return; }
       if (!start || e.button !== 0 || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) return;
-      const r = renderer.domElement.getBoundingClientRect(), c = live.current;
-      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), t.cam);
+      const c = live.current;
+      aim(e);
+      if (c.tool === 'equip') {   // placing equipment: any point on the floor or the model will do
+        const any = ray.intersectObjects(meshes(), false).find((h) => h.point.y <= t.plane.constant + 0.01 && !h.object.userData.roof && !h.object.userData.eq) || null;
+        const p = any ? any.point : ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -group.position.y), new THREE.Vector3());
+        if (p) c.onPlaceEq(p.x + c.L / 2, p.z + c.W / 2);
+        return;
+      }
       const placing2 = c.tool === 'door' || c.tool === 'window';
       const hit = ray.intersectObjects(group.children.filter((o) => o.isMesh && !o.userData.skip), false).find((h) => h.point.y <= t.plane.constant + 0.01 && !(placing2 && h.object.userData.roof));
+      if (hit?.object.userData.eq) { c.onPickEq(hit.object.userData.eq); return; }
       if (hit?.object.userData.roof) { c.onPickRoof(); return; }
       if (!hit) { if (c.tool !== 'door' && c.tool !== 'window') c.onPick(-1, -1); return; }
       const mx = hit.point.x + c.L / 2, my = hit.point.z + c.W / 2;
       if (c.tool === 'door' || c.tool === 'window') c.onPlace(c.tool, mx, my); else c.onPick(mx, my);
     };
-    renderer.domElement.addEventListener('pointerdown', pd); renderer.domElement.addEventListener('pointerup', pu);
+    renderer.domElement.addEventListener('pointerdown', pd); renderer.domElement.addEventListener('pointermove', pm); renderer.domElement.addEventListener('pointerup', pu);
     let raf; const loop = () => { controls.update(); renderer.render(scene, t.cam); raf = requestAnimationFrame(loop); }; loop();
     return () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); renderer.dispose(); el.removeChild(renderer.domElement); three.current = null; };
   }, []);
@@ -821,9 +850,10 @@ function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPic
       <div ref={host} style={{ position: 'absolute', inset: 0, cursor: placing ? 'copy' : 'default' }} aria-label="3D model of the floor plan" />
       <div style={{ position: 'absolute', left: 10, top: 10, right: 10, display: 'flex', gap: 8, flexWrap: 'wrap', pointerEvents: 'none' }}>
         <div style={{ ...chip, pointerEvents: 'auto' }} role="toolbar" aria-label="3D tools">
-          <Tooltip content="Select: click a room, door or window (V)" relationship="label"><ToggleButton size="small" appearance="subtle" checked={!placing} icon={<CursorRegular />} onClick={() => setTool('select')} /></Tooltip>
+          <Tooltip content="Select: click a room, door or window (V)" relationship="label"><ToggleButton size="small" appearance="subtle" checked={!placing && tool !== 'equip'} icon={<CursorRegular />} onClick={() => setTool('select')} /></Tooltip>
           <Tooltip content="Door: click a wall (D)" relationship="label"><ToggleButton size="small" appearance="subtle" checked={tool === 'door'} icon={<DoorRegular />} onClick={() => setTool('door')}>Door</ToggleButton></Tooltip>
           <Tooltip content="Window: click a wall (W)" relationship="label"><ToggleButton size="small" appearance="subtle" checked={tool === 'window'} icon={<WindowRegular />} onClick={() => setTool('window')}>Window</ToggleButton></Tooltip>
+          {equipMenu}
         </div>
         <div style={{ ...chip, pointerEvents: 'auto', padding: '4px 10px', gap: 8, fontSize: 12 }} role="group" aria-label="Snapping"><SnapControls {...snapProps} /></div>
         <div style={{ ...chip, pointerEvents: 'auto' }} role="toolbar" aria-label="Views">
@@ -836,7 +866,7 @@ function Preview({ rooms, abs, L, W, H, roof, tool, setTool, sel, onPlace, onPic
           <Text size={200} style={{ width: 44, fontVariantNumeric: 'tabular-nums' }}>{cut >= 100 ? 'off' : `${(0.25 + ((top - 0.25) * cut) / 100).toFixed(1)} m`}</Text>
         </div>
       </div>
-      <Text size={200} style={{ position: 'absolute', left: 12, bottom: 8, color: '#5b665f', pointerEvents: 'none' }}>{placing ? `Click a wall to place a ${tool}. Drag to orbit.` : 'Click a wall, room, door, window or the roof to select it · drag to orbit · right-drag to pan · scroll to zoom'}</Text>
+      <Text size={200} style={{ position: 'absolute', left: 12, bottom: 8, color: '#5b665f', pointerEvents: 'none' }}>{placing ? `Click a wall to place a ${tool}. Drag to orbit.` : tool === 'equip' && equipLabel ? (lineOpen ? `Click where the ${equipLabel.toLowerCase()} ends · Esc cancels` : `Click where the ${equipLabel.toLowerCase()} goes · keep clicking to add more · Esc to stop`) : 'Click anything to select it · drag equipment to move it · drag empty space to orbit · scroll to zoom'}</Text>
     </div>
   );
 }
